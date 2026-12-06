@@ -1,44 +1,12 @@
-//! Claude subscription usage, fetched on an explicit operator click.
-//!
-//! This is the ONE place qhud sends a credential off the machine, and it
-//! exists because nothing else can produce the per-model windows. Verified:
-//! the statusLine feed carries only 5h/7d, and nothing qhud can run refreshes
-//! `~/.claude.json:cachedUsageUtilization` — not `claude --version`, `doctor`,
-//! `mcp list`, nor a real headless `claude --print`. That cache moves only when
-//! the operator opens `/usage` themselves, so it is stale exactly when a widget
-//! would be useful (measured: Fable 5% cached against 22% actual).
-//!
-//! Unlike Codex (whose `app-server` RPC lets the CLI own the token) and agy
-//! (loopback, no token at all), Claude offers no delegated path. So the rules
-//! here are strict:
-//!   - never on a timer; only from a click
-//!   - never run the OAuth refresh grant (rotating tokens breaks `claude`)
-//!   - read the credential fresh each call, never cache or copy it
-//!   - the response carries account uuid and email — never log the raw body
+//! Read the signed-in Claude Code account's subscription windows using the
+//! same local control request as the Agent SDK's experimental usage method.
+//! No user message is sent. Claude Code owns sign-in and token renewal.
 
-use crate::provider_health::{FetchError, FetchErrorKind, HealthState, ProviderHealth};
+use crate::provider_health::{HealthState, ProviderHealth};
 use crate::usage_cache::CachedUsage;
-
-const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
-
-/// Reads only `claudeAiOauth.accessToken`. The refresh token sitting beside it
-/// is never read, so it cannot be spent or leaked.
-fn read_token_at(cred: &std::path::Path) -> Result<String, String> {
-    let body = std::fs::read_to_string(cred).map_err(|e| {
-        format!(
-            "Claude credentials unavailable ({}) — run `claude` and sign in",
-            crate::diag::io(&e)
-        )
-    })?;
-    let v: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|e| format!("credentials are not valid JSON: {}", crate::diag::json(&e)))?;
-    v.get("claudeAiOauth")
-        .and_then(|o| o.get("accessToken"))
-        .and_then(|t| t.as_str())
-        .filter(|t| !t.is_empty())
-        .map(str::to_string)
-        .ok_or_else(|| "credentials have no accessToken — sign in again".to_string())
-}
+use serde_json::Value;
+use std::{path::Path, process::Stdio};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 fn default_credentials() -> Result<std::path::PathBuf, String> {
     crate::paths::claude_config_dir()
@@ -128,29 +96,6 @@ fn local_health_paths(
     health
 }
 
-/// `claude-code/<installed version>`. The User-Agent is load-bearing: without
-/// a real one this endpoint answers 429 with no Retry-After.
-fn user_agent() -> String {
-    let mut command =
-        std::process::Command::new(claude_binary().unwrap_or_else(|| "claude".into()));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let ver = command
-        .arg("--version")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| {
-            s.split_whitespace()
-                .find(|w| w.chars().next().is_some_and(|c| c.is_ascii_digit()))
-                .map(str::to_string)
-        });
-    format!("claude-code/{}", ver.unwrap_or_else(|| "2.1.0".into()))
-}
-
 /// One ⟳ result for one account. `key` is `"default"` or the expanded
 /// config-dir path; `account_id` comes from that dir's own `.claude.json`
 /// (the live body's identity fields are deliberately never parsed).
@@ -167,6 +112,7 @@ pub struct AccountFetch {
 #[derive(Clone, PartialEq, Eq)]
 struct AccountScope {
     account_id: String,
+    email: String,
     org_id: Option<String>,
 }
 
@@ -184,6 +130,10 @@ fn account_scope(config_json: &std::path::Path) -> Result<AccountScope, String> 
         })?;
     Ok(AccountScope {
         account_id,
+        email: account
+            .email
+            .filter(|email| !email.trim().is_empty())
+            .ok_or("Claude login email is unavailable")?,
         org_id: account.org_id.filter(|id| !id.is_empty()),
     })
 }
@@ -201,178 +151,312 @@ fn bind_scope(
     Ok(usage)
 }
 
-async fn fetch_scoped(
-    credentials: &std::path::Path,
-    config_json: &std::path::Path,
-    now_ms: u64,
-) -> Result<CachedUsage, String> {
-    let before = account_scope(config_json)?;
-    let usage = fetch_from(credentials, now_ms).await?;
-    let after = account_scope(config_json)?;
-    bind_scope(usage, &before, &after)
+const NEEDS_LOGIN: &str = "Claude credential expired — sign in again";
+const NO_LIMITS: &str = "Claude Code returned no current subscription usage";
+const RATE_LIMITED: &str = "Claude usage rate limited (429)";
+
+fn metadata(credentials: &Path) -> Option<crate::provider_health::AuthMetadata> {
+    crate::provider_health::read_metadata(credentials)
+        .and_then(|body| crate::provider_health::claude_auth_metadata(&body))
 }
 
-/// ⟳ for every signed-in Claude account: the default (`~/.claude`) plus
-/// each registry config dir (D-015). Every success is recorded to the
-/// fetched store under its own key. Partial failure is partial: an
-/// expired extra account must not hide the default's numbers.
-pub async fn fetch_all(now_ms: u64) -> Result<Vec<AccountFetch>, String> {
-    let mut out = Vec::new();
-    let mut errs = Vec::new();
-
-    let home = crate::paths::home_dir();
-    match fetch(now_ms).await {
-        Ok(usage) => {
-            crate::fetched_store::record_claude(&usage);
-            out.push(AccountFetch {
-                key: "default".into(),
-                account_id: usage.account_id.clone(),
-                org_id: usage.org_id.clone(),
-                usage,
-            });
-        }
-        Err(e) => errs.push(format!("default: {e}")),
+fn quota_reply(reply: &Value, now_ms: u64) -> Result<CachedUsage, String> {
+    let rates = &reply["rate_limits"];
+    // The SDK omits model_scoped on cached replies. Even a known-empty array
+    // is affirmative server evidence. An undated fallback cannot advance
+    // this member's last-success time.
+    if reply["rate_limits_available"] != true || !rates["model_scoped"].is_array() {
+        return Err(NO_LIMITS.into());
     }
-
-    if let Some(home) = &home {
-        let home_str = home.to_string_lossy().to_string();
-        for d in crate::registry::load().claude_config_dirs {
-            let dir = crate::registry::expand_tilde(&d, &home_str);
-            let base = std::path::Path::new(&dir);
-            match fetch_scoped(
-                &base.join(".credentials.json"),
-                &base.join(".claude.json"),
-                now_ms,
-            )
-            .await
+    let mut usage = crate::usage_cache::parse_utilization_detailed(&rates.to_string(), now_ms)?;
+    // Older CLI versions expose model_scoped but omit the raw limits array.
+    if !rates["limits"].is_array() {
+        for model in rates["model_scoped"].as_array().into_iter().flatten() {
+            if let (Some(label), Some(percent)) = (
+                model["display_name"].as_str(),
+                model["utilization"].as_f64(),
+            ) && (0.0..=100.0).contains(&percent)
+                && !label.trim().is_empty()
             {
-                Ok(usage) => {
-                    crate::fetched_store::record_claude_extra(&dir, &usage);
-                    out.push(AccountFetch {
-                        key: dir,
-                        account_id: usage.account_id.clone(),
-                        org_id: usage.org_id.clone(),
-                        usage,
-                    });
-                }
-                Err(e) => errs.push(format!("configured account: {e}")),
+                usage.scoped.push(crate::usage_cache::ScopedLimit {
+                    kind: "weekly_scoped".into(),
+                    scope: Some(label.into()),
+                    pct: percent.round() as u8,
+                    reset_unix: model["resets_at"]
+                        .as_str()
+                        .and_then(crate::usage_cache::parse_reset),
+                });
             }
         }
     }
-
-    if out.is_empty() {
-        return Err(errs.join("; "));
-    }
-    if !errs.is_empty() {
-        eprintln!("qhud: claude fetch partial: {}", errs.join("; "));
-    }
-    Ok(out)
-}
-
-/// One request, from a click, for the default account.
-pub async fn fetch(now_ms: u64) -> Result<CachedUsage, String> {
-    let config = crate::paths::claude_config_file()
-        .ok_or_else(|| "Claude account configuration could not be determined".to_string())?;
-    fetch_scoped(&default_credentials()?, &config, now_ms).await
-}
-
-/// One request against a specific credential file. Returns the same shape
-/// the on-disk cache uses so the renderer needs no second code path.
-pub async fn fetch_from(cred: &std::path::Path, now_ms: u64) -> Result<CachedUsage, String> {
-    fetch_from_typed(cred, now_ms)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-async fn fetch_from_typed(cred: &std::path::Path, now_ms: u64) -> Result<CachedUsage, FetchError> {
-    if crate::provider_health::read_metadata(cred)
-        .and_then(|body| crate::provider_health::claude_auth_metadata(&body))
-        .and_then(|metadata| metadata.expires_at_ms)
-        .is_some_and(|expires| expires <= now_ms)
+    if usage.five_hour.is_none()
+        && usage.seven_day.is_none()
+        && usage.scoped.is_empty()
+        && usage.extra.is_none()
+        && usage.reset_credits.is_none()
     {
-        return Err(FetchError::new(
-            FetchErrorKind::CredentialExpired,
-            "Claude credential expired — open Claude Code and sign in again",
-        ));
+        return Err(NO_LIMITS.into());
     }
-    let token = read_token_at(cred)
-        .map_err(|error| FetchError::new(crate::provider_health::classify_error(&error), error))?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| {
-            FetchError::new(
-                FetchErrorKind::Unavailable,
-                crate::diag::failure("HTTP client build", crate::diag::reqwest(&e)),
-            )
-        })?;
-    let resp = client
-        .get(USAGE_URL)
-        .bearer_auth(&token)
-        .header("anthropic-beta", "oauth-2025-04-20")
-        .header("user-agent", user_agent())
-        .header("accept", "application/json")
-        .send()
-        .await
-        .map_err(|e| {
-            FetchError::new(
-                FetchErrorKind::Network,
-                crate::diag::failure("usage request", crate::diag::reqwest(&e)),
-            )
-        })?;
+    Ok(usage)
+}
 
-    let status = resp.status();
-    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        // Deliberately NOT refreshing: the refresh token rotates, and racing
-        // Claude Code's own refresh is what breaks a login.
-        return Err(FetchError::new(
-            FetchErrorKind::LoginRequired,
-            format!(
-                "Claude token rejected ({}) — sign in again with `claude`",
-                status.as_u16()
-            ),
-        ));
-    }
-    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        // Response headers are provider-controlled too. Do not copy even a
-        // syntactically valid Retry-After value into ambient diagnostics.
-        return Err(FetchError::new(
-            FetchErrorKind::RateLimited,
-            "rate limited (429)",
-        ));
-    }
-    if !status.is_success() {
-        let code = status.as_u16();
-        return Err(FetchError::new(
-            FetchErrorKind::Unavailable,
-            format!(
-                "usage endpoint returned HTTP {code} ({})",
-                crate::diag::http_status(code)
-            ),
-        ));
-    }
-    let body = resp.text().await.map_err(|e| {
-        FetchError::new(
-            FetchErrorKind::Network,
-            crate::diag::failure("usage response read", crate::diag::reqwest(&e)),
-        )
-    })?;
-    // The body carries account uuid and email — never log it. The env-gated
-    // diagnostic reports only field presence, for diagnosing shape drift:
-    // QHUD_EXTRA_DIAG=1 qhud --claude-usage
-    if std::env::var_os("QHUD_EXTRA_DIAG").is_some()
-        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&body)
+fn cli_command(binary: &Path, directory: Option<&Path>) -> tokio::process::Command {
+    let mut cmd = std::process::Command::new(binary);
+    #[cfg(windows)]
     {
-        let extra_usage = v.get("extra_usage").is_some_and(|value| !value.is_null());
-        let spend = v.get("spend").is_some_and(|value| !value.is_null());
-        eprintln!("qhud diag fields: extra_usage={extra_usage}, spend={spend}");
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
     }
-    crate::usage_cache::parse_utilization_detailed(&body, now_ms).map_err(|e| {
-        FetchError::new(
-            FetchErrorKind::InvalidResponse,
-            format!("usage response did not parse: {e}"),
-        )
-    })
+    cmd.args([
+        "--print",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--safe-mode",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--tools",
+        "",
+    ]);
+    cmd.current_dir(std::env::temp_dir());
+    // The selected local subscription is the source. Inherited API keys,
+    // cloud providers, profile overrides and custom API origins are unrelated.
+    for (key, _) in std::env::vars_os() {
+        let name = key.to_string_lossy().to_ascii_uppercase();
+        if name.starts_with("ANTHROPIC_")
+            || name.starts_with("CLAUDE_CODE_USE_")
+            || name == "CLAUDE_CODE_OAUTH_TOKEN"
+        {
+            cmd.env_remove(key);
+        }
+    }
+    if let Some(path) = directory {
+        cmd.env("CLAUDE_CONFIG_DIR", path);
+    }
+    cmd.env("DISABLE_AUTOUPDATER", "1")
+        .env("DISABLE_TELEMETRY", "1")
+        .env("DISABLE_ERROR_REPORTING", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = tokio::process::Command::from(cmd);
+    child.kill_on_drop(true);
+    child
+}
+
+async fn cli_quota(
+    directory: Option<&Path>,
+    expected: &AccountScope,
+) -> Result<CachedUsage, String> {
+    let binary = claude_binary().ok_or("Claude Code CLI not found")?;
+    let mut child = cli_command(&binary, directory)
+        .spawn()
+        .map_err(|e| crate::diag::failure("Claude Code launch", crate::diag::io(&e)))?;
+    let mut writer = child.stdin.take().ok_or("Claude Code input unavailable")?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or("Claude Code output unavailable")?;
+    let mut lines = BufReader::new(stdout).lines();
+    let read = async {
+        for (id, request) in [
+            ("identity", serde_json::json!({"subtype":"initialize"})),
+            (
+                "usage",
+                serde_json::json!({"subtype":"get_usage","skip_behaviors":true}),
+            ),
+        ] {
+            let msg =
+                serde_json::json!({"type":"control_request","request_id":id,"request":request});
+            writer
+                .write_all(format!("{msg}\n").as_bytes())
+                .await
+                .map_err(|_| "Claude Code input closed")?;
+            loop {
+                let line = lines
+                    .next_line()
+                    .await
+                    .map_err(|_| "Claude Code output unavailable")?
+                    .ok_or("Claude Code closed without a quota reply")?;
+                let Ok(message) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                let answer = &message["response"];
+                if message["type"] != "control_response" || answer["request_id"] != id {
+                    continue;
+                }
+                if answer["subtype"] != "success" {
+                    let error = answer["error"].as_str().unwrap_or_default().to_lowercase();
+                    return Err(if error.contains("429") || error.contains("rate limit") {
+                        RATE_LIMITED
+                    } else {
+                        "Claude Code quota command unavailable"
+                    }
+                    .into());
+                }
+                let response = &answer["response"];
+                if id == "usage" {
+                    return quota_reply(response, crate::view::now_ms());
+                }
+                if !response["account"]["email"]
+                    .as_str()
+                    .is_some_and(|email| email.eq_ignore_ascii_case(&expected.email))
+                {
+                    return Err("Claude Code returned a different login".into());
+                }
+                break;
+            }
+        }
+        Err(NO_LIMITS.into())
+    };
+    let result = tokio::time::timeout(std::time::Duration::from_secs(25), read)
+        .await
+        .unwrap_or_else(|_| Err("Claude Code usage request timed out".into()));
+    let _ = child.kill().await;
+    result
+}
+
+fn check_pinned_profile(
+    directory: &Path,
+    before: &AccountScope,
+    profiles: &[crate::registry::ConnectionProfile],
+    now_ms: u64,
+) -> Result<(), String> {
+    let mut pinned = profiles
+        .iter()
+        .filter(|p| {
+            p.provider == "claude"
+                && crate::connections::same_directory(
+                    directory,
+                    &crate::connections::profile_directory(p),
+                )
+        })
+        .peekable();
+    if pinned.peek().is_some()
+        && !pinned.any(|p| {
+            let status = crate::connections::profile_status(p, now_ms, &[], &[]);
+            matches!(status.state, "ready" | "credential_expired")
+                && status.account_id.as_deref() == Some(before.account_id.as_str())
+                && status.org_id == before.org_id
+                && p.email.eq_ignore_ascii_case(&before.email)
+        })
+    {
+        return Err("Claude profile account or organization does not match".into());
+    }
+    Ok(())
+}
+
+async fn fetch_scoped(
+    directory: &Path,
+    config_json: &Path,
+    is_default: bool,
+    profiles: &[crate::registry::ConnectionProfile],
+    now_ms: u64,
+) -> Result<CachedUsage, String> {
+    let credentials = directory.join(".credentials.json");
+    let meta = metadata(&credentials)
+        .filter(|m| m.has_credential)
+        .ok_or("Claude login required")?;
+    // Claude Code writes expiresAt=0 when renewal is rejected. A new sign-in
+    // replaces that value and becomes eligible on the next widget report.
+    if meta.expires_at_ms == Some(0) {
+        return Err(NEEDS_LOGIN.into());
+    }
+    let before = account_scope(config_json)?;
+    check_pinned_profile(directory, &before, profiles, now_ms)?;
+    let cli_dir = (!is_default).then_some(directory);
+    let mut result = cli_quota(cli_dir, &before).await;
+    let current = metadata(&credentials).and_then(|m| m.expires_at_ms);
+    let renewed = meta.expires_at_ms.is_some_and(|e| e <= now_ms)
+        && current.is_some_and(|e| e > crate::view::now_ms());
+    if result.as_ref().err().map(String::as_str) == Some(NO_LIMITS)
+        && renewed
+        && account_scope(config_json)? == before
+    {
+        result = cli_quota(cli_dir, &before).await;
+    }
+    if result.as_ref().err().map(String::as_str) == Some(NO_LIMITS)
+        && current.is_some_and(|e| e <= crate::view::now_ms())
+    {
+        return Err(NEEDS_LOGIN.into());
+    }
+    bind_scope(result?, &before, &account_scope(config_json)?)
+}
+
+pub struct AccountBatch {
+    pub rows: Vec<AccountFetch>,
+    pub default_error: Option<String>,
+    pub rate_limited: bool,
+}
+
+/// Query each distinct configured login. Each verified success is saved with
+/// its own response timestamp and account/organization binding.
+pub async fn fetch_all(now_ms: u64) -> Result<AccountBatch, String> {
+    let registry = crate::registry::load();
+    let default =
+        crate::paths::claude_config_dir().ok_or("Claude configuration directory unavailable")?;
+    let config =
+        crate::paths::claude_config_file().ok_or("Claude account configuration unavailable")?;
+    let mut sources = vec![("default".to_owned(), default, config)];
+    if let Some(home) = crate::paths::home_dir() {
+        for raw in &registry.claude_config_dirs {
+            let dir = crate::registry::expand_tilde(raw, &home.to_string_lossy());
+            let base = Path::new(&dir);
+            if !sources
+                .iter()
+                .any(|(_, path, _)| crate::connections::same_directory(base, path))
+            {
+                sources.push((dir.clone(), base.to_path_buf(), base.join(".claude.json")));
+            }
+        }
+    }
+    let mut batch = AccountBatch {
+        rows: Vec::new(),
+        default_error: None,
+        rate_limited: false,
+    };
+    let mut last_error = None;
+    for (key, dir, config) in sources {
+        let is_default = key == "default";
+        match fetch_scoped(&dir, &config, is_default, &registry.profiles, now_ms).await {
+            Ok(usage) => {
+                if is_default {
+                    crate::fetched_store::record_claude(&usage);
+                } else {
+                    crate::fetched_store::record_claude_extra(&key, &usage);
+                }
+                batch.rows.push(AccountFetch {
+                    key,
+                    account_id: usage.account_id.clone(),
+                    org_id: usage.org_id.clone(),
+                    usage,
+                });
+            }
+            Err(error) => {
+                if is_default {
+                    batch.default_error = Some(error.clone());
+                }
+                batch.rate_limited = error == RATE_LIMITED;
+                last_error = Some(error);
+                if batch.rate_limited {
+                    break;
+                }
+            }
+        }
+    }
+    if batch.rows.is_empty() {
+        return Err(if batch.rate_limited {
+            RATE_LIMITED.into()
+        } else {
+            batch
+                .default_error
+                .or(last_error)
+                .unwrap_or_else(|| NO_LIMITS.into())
+        });
+    }
+    Ok(batch)
 }
 
 #[cfg(test)]
@@ -387,6 +471,7 @@ mod tests {
         .unwrap();
         let before = AccountScope {
             account_id: "same-account".into(),
+            email: "member@example.test".into(),
             org_id: Some("personal-org".into()),
         };
         let bound = bind_scope(usage.clone(), &before, &before).unwrap();
@@ -395,14 +480,17 @@ mod tests {
         for after in [
             AccountScope {
                 account_id: "same-account".into(),
+                email: "member@example.test".into(),
                 org_id: Some("team-org".into()),
             },
             AccountScope {
                 account_id: "another-account".into(),
+                email: "member@example.test".into(),
                 org_id: before.org_id.clone(),
             },
             AccountScope {
                 account_id: "same-account".into(),
+                email: "member@example.test".into(),
                 org_id: None,
             },
         ] {
@@ -431,7 +519,7 @@ mod tests {
         );
         assert!(super::account_scope(&config).is_err());
         std::fs::write(&config,
-            r#"{"oauthAccount":{"accountUuid":"fixture-account","organizationUuid":"fixture-org"}}"#,
+            r#"{"oauthAccount":{"accountUuid":"fixture-account","emailAddress":"member@example.test","organizationUuid":"fixture-org"}}"#,
         ).unwrap();
         std::fs::write(
             &credential,
@@ -456,69 +544,22 @@ mod tests {
     }
 
     #[test]
-    fn expired_login_is_reported_before_any_provider_request() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("qhud-expired-{}-{nonce}.json", std::process::id()));
-        std::fs::write(
-            &path,
-            r#"{"claudeAiOauth":{"accessToken":"never-send-canary","expiresAt":100}}"#,
-        )
-        .unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let result = runtime.block_on(super::fetch_from_typed(&path, 101));
-        std::fs::remove_file(path).unwrap();
-        let error = result.expect_err("expired login must fail before HTTP");
-        assert_eq!(
-            error.kind,
-            crate::provider_health::FetchErrorKind::CredentialExpired
-        );
-        assert!(!error.to_string().contains("canary"));
-    }
-
-    #[test]
-    fn credential_errors_name_a_category_not_the_path_or_token() {
-        let missing = std::path::Path::new("/nonexistent/person@example.com/.credentials.json");
-        let err = super::read_token_at(missing).expect_err("the file does not exist");
-        assert!(err.contains("(not-found)"), "got {err}");
-        assert!(!err.contains("person@example.com"), "path leaked: {err}");
-        assert!(!err.contains("/nonexistent"), "path leaked: {err}");
-
-        let dir = std::env::temp_dir().join(format!("qhud-cred-canary-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cred = dir.join(".credentials.json");
-        // Truncated mid-object: serde reports EOF, never the token text.
-        std::fs::write(
-            &cred,
-            r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-CANARYTOKEN","email":"person@example.com""#,
-        )
-        .unwrap();
-        let err = super::read_token_at(&cred).expect_err("truncated JSON is rejected");
-        std::fs::remove_dir_all(&dir).ok();
-        assert!(
-            err.starts_with("credentials are not valid JSON: "),
-            "got {err}"
-        );
-        assert!(!err.contains("CANARYTOKEN"), "token leaked: {err}");
-        assert!(!err.contains('@'), "email leaked: {err}");
-        assert!(!err.contains("qhud-cred-canary"), "path leaked: {err}");
-    }
-
-    #[test]
-    fn user_agent_is_claude_code_shaped() {
-        // Wrong or absent UA earns a 429 with no Retry-After, so the shape
-        // matters more than the exact version.
-        let ua = super::user_agent();
-        assert!(ua.starts_with("claude-code/"), "got {ua}");
-        assert!(
-            ua.chars().last().is_some_and(|c| c.is_ascii_digit()),
-            "version must end in a digit, got {ua}"
-        );
+    fn sdk_usage_requires_current_server_evidence_and_parses_zero_and_model_buckets() {
+        let body = serde_json::json!({"rate_limits_available":true,"rate_limits":{
+            "five_hour":{"utilization":0},"seven_day":{"utilization":21},
+            "model_scoped":[{"display_name":"Fable","utilization":33}]
+        }});
+        let usage = super::quota_reply(&body, 501).unwrap();
+        assert_eq!(usage.fetched_at_ms, 501);
+        assert_eq!(usage.five_hour.unwrap().pct, 0);
+        assert_eq!(usage.seven_day.unwrap().pct, 21);
+        assert_eq!(usage.scoped[0].scope.as_deref(), Some("Fable"));
+        for stale in [
+            serde_json::json!({"rate_limits_available":false,"rate_limits":{}}),
+            serde_json::json!({"rate_limits_available":true,"rate_limits":null}),
+            serde_json::json!({"rate_limits_available":true,"rate_limits":{"seven_day":{"utilization":21}}}),
+        ] {
+            assert!(super::quota_reply(&stale, 601).is_err());
+        }
     }
 }

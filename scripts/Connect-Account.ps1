@@ -174,7 +174,7 @@ function Get-ClaudeScope {
 
 function Get-ProfileState {
     param($Item, [string]$Directory = (Expand-ProfileDirectory $Item.directory))
-    $State = [pscustomobject]@{ State = 'login_required'; AccountId = $null; OrgId = $null; CodexScope = $null; ConflictingClaims = $false }
+    $State = [pscustomobject]@{ State = 'login_required'; AccountId = $null; OrgId = $null; CodexScope = $null; ConflictingClaims = $false; PinnedIdentity = $false }
     $Email = $null
     $Expires = $null
     $HasCredential = $false
@@ -185,6 +185,10 @@ function Get-ProfileState {
         $State.AccountId = Get-PropertyValue $Identity 'accountUuid'
         $State.OrgId = Get-PropertyValue $Identity 'organizationUuid'
         $ActualScope = Get-ClaudeScope (Get-PropertyValue $Identity 'organizationType')
+        $Pin = Get-PropertyValue $Item 'expected_org_id'
+        $State.PinnedIdentity = ($Pin -and $Pin -ceq $State.OrgId -and
+            $ActualScope -ceq $Item.scope -and -not [string]::IsNullOrWhiteSpace($State.AccountId) -and
+            [string]::Equals($Email, $Item.email, [StringComparison]::OrdinalIgnoreCase))
         $Token = Get-PropertyValue $Credential 'accessToken'
         $HasCredential = $Token -is [string] -and -not [string]::IsNullOrWhiteSpace($Token)
         $Expires = Get-PropertyValue $Credential 'expiresAt'
@@ -423,8 +427,11 @@ function Invoke-ProfileLogin {
     param($Item, [object[]]$Group = @($Item), [switch]$Reauthenticate)
     $Directory = Expand-ProfileDirectory $Item.directory
     $Before = Get-ProfileState $Item
+    # Claude Code may clear a rejected token while retaining the verified
+    # member and organization. A pinned identity can still be repaired in place.
+    $KnownIdentity = $Before.State -eq 'credential_expired' -or ($Before.State -eq 'login_required' -and $Before.PinnedIdentity)
     if ((Test-DefaultDirectory $Item.provider $Directory) -and
-        (-not $Reauthenticate -or $Before.State -ne 'credential_expired')) {
+        (-not $Reauthenticate -or -not $KnownIdentity)) {
         throw 'An expired matching default login is required for a targeted repair.'
     }
     Assert-OrdinaryProfileDirectory $Directory
@@ -449,7 +456,7 @@ function Invoke-ProfileLogin {
         Assert-OrdinaryLoginFile (Join-Path $Stage $Name)
         if ($ConfigPath) { Assert-OrdinaryLoginFile (Join-Path $Stage '.claude.json') }
         $Verified = Get-ProfileState $Item $Stage
-        if ($Verified.State -eq 'wrong_account' -or ($Item.provider -eq 'claude' -and $Before.State -eq 'credential_expired' -and
+        if ($Verified.State -eq 'wrong_account' -or ($Item.provider -eq 'claude' -and $KnownIdentity -and
             $Before.AccountId -cne $Verified.AccountId -and $Verified.AccountId)) {
             throw [System.Security.Authentication.AuthenticationException]::new('wrong_account')
         }
@@ -467,7 +474,7 @@ function Invoke-ProfileLogin {
             $StagedConfig = (Read-LoginFile (Join-Path $Stage '.claude.json')) | ConvertFrom-Json
             # For a known identity the credential alone needs replacement. The
             # regular .claude.json also holds unrelated, frequently updated state.
-            if ($Before.State -notin @('ready', 'credential_expired')) {
+            if ($Before.State -ne 'ready' -and -not $KnownIdentity) {
                 $NewConfig = Merge-LoginField $OriginalConfig $StagedConfig 'oauthAccount'
             }
             $StagedCredential = Merge-LoginField $Original ($StagedCredential | ConvertFrom-Json) 'claudeAiOauth'
@@ -512,7 +519,8 @@ function Save-VerifiedProfiles {
         }
         $Current = Get-ProfileState $P.Target
         $CurrentTarget = Get-MatchingRegistryProfile $Shared $P.Target
-        if ($Current.State -cne $P.Before.State -or $Current.AccountId -cne $P.Before.AccountId -or $Current.OrgId -cne $P.Before.OrgId -or
+        if ($Current.State -cne $P.Before.State -or $Current.PinnedIdentity -ne $P.Before.PinnedIdentity -or
+            $Current.AccountId -cne $P.Before.AccountId -or $Current.OrgId -cne $P.Before.OrgId -or
             (Get-LoginOrganization $CurrentTarget $Current) -cne $P.Organization) { throw 'The login target changed during sign-in.' }
         $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $P.CredentialPath))
         $ConfigWritten = $false

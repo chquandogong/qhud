@@ -6,7 +6,7 @@
 
 # TEST_PLAN
 
-> Status: Windows provider panel checked on a development build · Date: 2026-11-25 · Owner: chquandogong
+> Status: Windows provider panel checked on a development build · Date: 2026-12-06 · Owner: chquandogong
 
 ## Automated gates
 
@@ -143,6 +143,8 @@ re-verified pixel-exact on both monitors with the self-driven geometry
 implementation (synthetic-input evidence in DECISION_LOG D-008).
 
 ## Manual verification checklist — Windows and account usage
+
+To verify five-minute refresh, enable it for each provider and leave the widget running. Record each account’s last successful time twice without pressing ⟳. Check personal and team rows independently, including when their percentages stay unchanged. A failed account must keep its older time. Stop and restart the Antigravity service and confirm that checking resumes.
 
 - Start the native WebView2 app, move and resize it, and verify the tray,
   existing-instance `--peek`, and explicit refresh controls.

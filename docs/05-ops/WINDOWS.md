@@ -12,7 +12,7 @@ Node.js and npm are not required.
 
 ## Install a release
 
-Download `qhud-v0.8.4-windows-x86_64.zip` and its checksum file from
+Download `qhud-v0.8.5-windows-x86_64.zip` and its checksum file from
 [GitHub Releases](https://github.com/chquandogong/qhud/releases). Extract the
 archive and run `qhud.exe` inside its versioned directory. Microsoft Edge
 WebView2 Runtime is required.
@@ -69,9 +69,7 @@ Start-Process -FilePath '.\target\x86_64-pc-windows-msvc\release\qhud.exe'
 
 Drag the header or footer to move the window and use the corner to resize it.
 Choose **Quit qhud** in the tray to exit. Once running, subsequent `--peek` and
-`--refresh-all` requests are relayed to that instance. Usage is fetched through
-⟳ or an explicit refresh command; the local observation interval is not a
-network refresh interval.
+`--refresh-all` requests are relayed to that instance. Use ⟳ for an immediate check or enable **Auto 5m** beside the provider to keep its account readings current.
 
 ## Account and model usage
 

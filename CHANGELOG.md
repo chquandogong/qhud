@@ -10,6 +10,11 @@ All notable changes to qhud. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+## [0.8.5] — 2026-12-06
+
+- Enable five-minute automatic usage checks separately for Codex, Claude and Antigravity. Each account keeps its last successful confirmation time. A failed check backs off independently.
+- Use the installed Claude Code CLI to read current limits and renew an eligible login. Codex uses its CLI session, and Antigravity uses the signed-in local service. On Windows, reconnect the selected account when the provider asks for sign-in.
+
 ## [0.8.4] — 2026-11-25
 
 - Reconnect a registered Claude or Codex account from its Windows widget row. The official CLI handles sign-in. qhud verifies the requested email and workspace before updating the profile and fetching usage.

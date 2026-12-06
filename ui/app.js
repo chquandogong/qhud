@@ -67,6 +67,16 @@
     return `${Math.round(hours / 24)}d`;
   }
 
+  function readingTime(ms) {
+    const date = new Date(ms);
+    const today = date.toDateString() === new Date().toDateString();
+    const time = date.toLocaleString(healthLocale, {
+      ...(today ? {} : { month: "numeric", day: "numeric" }),
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    });
+    return `${providerHealth.strings(healthLocale).checked} ${time}`;
+  }
+
   // Minor-unit money (cents when exponent 2) → display string. Money
   // stays integer all the way from the wire; division happens only here.
   function fmtMinor(minor, exponent, currency) {
@@ -424,18 +434,25 @@
   }
 
   // Codex workspaces (personal / business) live behind ONE login and share
-  // its token, so they cost no extra auth — but fetching them leaves the
-  // machine, so it happens on an explicit click and never on the timer.
+  // its token. Both the button and the opt-in schedule use this same request.
   const codexFetch = { state: "idle", rows: [], error: null, at: 0, finishedAt: 0 };
-  // Explicitly refreshed Claude usage. Only this can produce per-model windows
-  // (the statusline has none, and nothing qhud can run refreshes the on-disk
-  // cache), so it is a click, never a poll.
+  // Each provider owns its in-flight request and last successful response.
   const claudeFetch = { state: "idle", data: null, error: null, at: 0, finishedAt: 0 };
-  // Antigravity usage via the running app's local service. Its desktop
-  // session authentication stays on loopback; requests require a click.
+  // Antigravity uses the running app's local service.
   const agyFetch = { state: "idle", data: null, error: null, at: 0, finishedAt: 0 };
   const loginRows = new WeakMap();
   const loginControls = new Map();
+  let signingInProvider = null;
+  const usageChecks = {
+    codex: { fetch: codexFetch, refresh: fetchCodexWorkspaces },
+    claude: { fetch: claudeFetch, refresh: refreshClaudeUsage },
+    agy: { fetch: agyFetch, refresh: refreshAgyUsage },
+  };
+  for (const [provider, check] of Object.entries(usageChecks)) {
+    check.setting = `qhud.${provider}AutoRefresh`;
+    check.enabled = store.get(check.setting) === "1";
+    check.scheduler = window.QhudAutoRefresh.controller({ provider, refresh: check.refresh });
+  }
 
   function registeredProfile(key) {
     const matches = (state.payload?.configured_connections || []).filter((p) => p.key === key);
@@ -443,7 +460,15 @@
   }
   const profileLogin = window.QhudProfileLogin.controller({
     lookup: registeredProfile,
-    authenticate: (key) => window.__TAURI__.core.invoke("reauthenticate_profile", { key }),
+    async authenticate(key) {
+      signingInProvider = registeredProfile(key)?.provider;
+      try {
+        await usageChecks[signingInProvider]?.fetch.pending;
+        return await window.__TAURI__.core.invoke("reauthenticate_profile", { key });
+      } finally {
+        signingInProvider = null;
+      }
+    },
     async refresh(provider) {
       // If a request started before sign-in, let it settle and then read
       // the newly authenticated account. Only this provider is refreshed.
@@ -453,6 +478,14 @@
     },
     changed: () => render(),
   });
+  function tickAutoRefresh() {
+    if (!window.__TAURI__?.core?.invoke) return;
+    for (const [provider, check] of Object.entries(usageChecks)) {
+      if (check.enabled && signingInProvider !== provider) {
+        void check.scheduler.tick(state.payload, check.fetch);
+      }
+    }
+  }
 
   function renderLoginActions() {
     const alive = new Set();
@@ -504,8 +537,10 @@
     }
   }
 
-  async function refreshAgyUsage() {
-    if (agyFetch.state === "loading") return;
+  function refreshAgyUsage() {
+    return agyFetch.pending ??= readAgyUsage().finally(() => { agyFetch.pending = null; });
+  }
+  async function readAgyUsage() {
     agyFetch.state = "loading";
     agyFetch.error = null;
     render();
@@ -513,7 +548,7 @@
       const inv = window.__TAURI__?.core?.invoke;
       if (!inv) throw new Error("not running under Tauri");
       agyFetch.data = await inv("fetch_agy_usage");
-      agyFetch.at = Date.now();
+      agyFetch.at = agyFetch.data.fetched_at_ms;
       agyFetch.state = "done";
     } catch (e) {
       agyFetch.state = "error";
@@ -524,6 +559,7 @@
   }
 
   function refreshClaudeUsage() {
+    if (signingInProvider === "claude") return Promise.resolve(null);
     return claudeFetch.pending ??= fetchClaudeUsage().finally(() => { claudeFetch.pending = null; });
   }
   async function fetchClaudeUsage() {
@@ -572,6 +608,7 @@
       .replace(/^claude_/, "");
 
   function fetchCodexWorkspaces() {
+    if (signingInProvider === "codex") return Promise.resolve(null);
     return codexFetch.pending ??= readCodexWorkspaces().finally(() => { codexFetch.pending = null; });
   }
   async function readCodexWorkspaces() {
@@ -582,7 +619,7 @@
       const inv = window.__TAURI__?.core?.invoke;
       if (!inv) throw new Error("not running under Tauri");
       codexFetch.rows = await inv("fetch_codex_workspaces");
-      codexFetch.at = Date.now();
+      codexFetch.at = Math.max(0, ...codexFetch.rows.map((w) => w.fetched_at_ms || 0)) || Date.now();
       codexFetch.state = "done";
     } catch (e) {
       codexFetch.state = "error";
@@ -637,7 +674,7 @@
     // A failed or pending request must not remove the previous workspace
     // readings or their age. The provider header owns connection feedback.
 
-    const { rows, at, stored } = codexSource();
+    const { rows, at, stored, freshKeys } = codexSource();
     // The ACTIVE login's workspace lives merged on the provider row
     // (same pool as the pane statusline — two rows would be the same 7D
     // twice, clock-skewed); ↳ rows are for the others only.
@@ -658,7 +695,8 @@
       .filter((profile) => profile.provider === "codex")
       .map((profile) => [profile.key, profile.email, profile.account_id, profile.scope, profile.state, profile.has_row, profile.expires_at_ms, profile.seat_annotation]);
     const billing = state.payload?.billing_cycles?.filter((note) => note.provider === "codex");
-    const sig = JSON.stringify([stored, at, visible.map((w) => [identities.workspaceKey(w), w.plan_type]), connectionSig, billing]);
+    const sig = JSON.stringify([stored, at, visible.map((w) =>
+      [identities.workspaceKey(w), w.plan_type, w.fetched_at_ms, freshKeys.has(identities.workspaceKey(w))]), connectionSig, billing]);
     if (sig === codexRowsSig) return; // same rows; only the caption moved
     codexRowsSig = sig;
     clearRows();
@@ -667,7 +705,9 @@
     // in the tooltip instead of leaking into the badge.
 
     for (const w of visible) {
-      const row = el("div", `q-row q-ws${stored ? " q-stored" : ""}`);
+      const rowStored = !freshKeys.has(identities.workspaceKey(w));
+      const rowAt = w.fetched_at_ms || at;
+      const row = el("div", `q-row q-ws${rowStored ? " q-stored" : ""}`);
       row.dataset.wsid = identities.workspaceKey(w);
       const wins = (w.windows || []).filter((x) => x.used_percent != null);
       row.append(
@@ -742,8 +782,14 @@
       const meta = [];
       if (w.email) meta.push(`account: ${w.email}`);
       if (scope) meta.push(`workspace: ${scope}`);
-      if (stored)
-        meta.push(`from qhud's last fetch, ${fmtAgeMs(at)} ago — ⟳ to refresh`);
+      if (rowAt) {
+        row.dataset.confirmedAt = String(rowAt);
+        const checked = el("time", "q-age", readingTime(rowAt));
+        checked.dateTime = new Date(rowAt).toISOString();
+        checked.title = `${providerHealth.strings(healthLocale).lastSuccess} · ${new Date(rowAt).toLocaleString(healthLocale)}`;
+        row.append(checked);
+        meta.push(checked.title);
+      }
       if (w.plan_type) meta.push(`plan_type (wire): ${w.plan_type}`);
       if (w.credits_balance) meta.push(`credits ${w.credits_balance}`);
       if (seat) meta.push(seat.detail);
@@ -781,7 +827,7 @@
   // a keep-below widget never receives synthesized clicks reliably,
   // D-009). Selecting a row expands its detail inline — hover tooltips
   // barely exist for a window you are rarely pointing at — and network
-  // runs ONLY from the ⟳ buttons, never from selecting a row.
+  // is independent of row selection.
   //
   // History (2026-08-12, operator report "selection doesn't work"): the
   // ptr: breadcrumbs showed every click arriving and landing on strip
@@ -977,9 +1023,7 @@
       const activateRefresh = (e) => {
         e.stopPropagation();
         e.preventDefault();
-        if (provider === "codex") fetchCodexWorkspaces();
-        else if (provider === "claude") refreshClaudeUsage();
-        else if (provider === "agy") refreshAgyUsage();
+        usageChecks[provider].refresh();
       };
       toggle.addEventListener("pointerdown", activateToggle);
       refresh.addEventListener("pointerdown", activateRefresh);
@@ -987,18 +1031,34 @@
       // clicks already ran above; handling both would toggle twice.
       toggle.addEventListener("click", (e) => { if (e.detail === 0) activateToggle(e); });
       refresh.addEventListener("click", (e) => { if (e.detail === 0) activateRefresh(e); });
-      h.append(toggle, refresh, summary, detail);
+      h.append(toggle);
+      const check = usageChecks[provider];
+      if (check) {
+        const auto = el("button", "q-auto-refresh");
+        auto.type = "button";
+        const activateAuto = (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          check.enabled = !check.enabled;
+          store.set(check.setting, check.enabled ? "1" : "0");
+          render();
+          tickAutoRefresh();
+        };
+        auto.addEventListener("pointerdown", (e) => { if (e.button === 0) activateAuto(e); });
+        auto.addEventListener("click", (e) => { if (e.detail === 0) activateAuto(e); });
+        h.append(auto);
+      }
+      h.append(refresh, summary, detail);
     }
     return h;
   }
 
   function renderProviderHealth() {
     const entries = state.payload?.provider_health || [];
-    const fetches = { codex: codexFetch, claude: claudeFetch, agy: agyFetch };
     for (const provider of providerHealth.PROVIDERS) {
       const health = entries.find((item) => item.provider === provider) || {};
       const model = providerHealth.view(health, {
-        provider, fetch: fetches[provider], quotas: state.payload?.quotas || [], locale: healthLocale,
+        provider, fetch: usageChecks[provider].fetch, quotas: state.payload?.quotas || [], locale: healthLocale,
       });
       const header = providerHeader(provider);
       if (!header.isConnected) quotasEl.append(header);
@@ -1007,6 +1067,16 @@
       header.querySelector(".q-health-state").textContent = model.label;
       header.querySelector(".q-health-summary").textContent = model.summary;
       header.querySelector(".q-health-detail").textContent = model.detail;
+      const auto = header.querySelector(".q-auto-refresh");
+      if (auto) {
+        const t = providerHealth.strings(healthLocale);
+        auto.hidden = !window.__TAURI__?.core?.invoke || state.payload?.source === "demo";
+        const enabled = usageChecks[provider].enabled;
+        auto.textContent = enabled ? t.autoOn : t.autoOff;
+        auto.title = t.autoLabel(model.name);
+        auto.setAttribute("aria-label", `${auto.title} · ${auto.textContent}`);
+        auto.setAttribute("aria-pressed", String(enabled));
+      }
       const toggle = header.querySelector(".q-health-toggle");
       toggle.title = `${model.name} · ${model.detailsLabel}`;
       const button = header.querySelector(".q-health-refresh");
@@ -1015,7 +1085,10 @@
       button.title = model.refreshLabel;
       button.setAttribute("aria-label", model.refreshLabel);
       for (const row of quotasEl.querySelectorAll(`.q-row[data-provider="${provider}"]`)) {
-        row.classList.toggle("q-usage-stale", model.stale);
+        const confirmedAt = Number(row.dataset.confirmedAt);
+        row.classList.toggle("q-usage-stale", confirmedAt
+          ? Date.now() - confirmedAt > window.QhudAutoRefresh.INTERVAL_MS
+          : model.stale);
       }
     }
     quotasEl.hidden = false;
@@ -1209,7 +1282,7 @@
         q.provider === "claude" &&
         claudeFetch.state === "done" &&
         Array.isArray(claudeFetch.data)
-          ? identities.claudeUsageForAccount(claudeFetch.data, q.account)
+          ? identities.claudeUsageForAccount(claudeFetch.data, q.account, q.cache_fetched_at_ms)
           : null;
       // The active codex workspace is merged into this row (its ↳ row
       // would be the same pool twice) — so the row must SAY which
@@ -1228,7 +1301,7 @@
         (q.provider === "agy" && agyFetch.state === "done"
           ? identities.antigravityUsageForAccount(agyFetch.data, q)
           : null) ||
-        (activeWs && !codexData.stored ? wsToUsage(activeWs) : null);
+        (activeWs && codexData.freshKeys.has(identities.workspaceKey(activeWs)) ? wsToUsage(activeWs) : null);
       // The provider name lives in the section header now, so the row's own
       // slot carries the ACCOUNT — the thing that actually differs per row.
       row.querySelector(".q-prov").textContent = "";
@@ -1357,12 +1430,22 @@
           ? `⟳ ${row.dataset.cacheAge} ago`
           : `~${row.dataset.cacheAge} old`;
       ageEl.hidden = !showAge;
-      if (activeWs && codexData.at) {
+      // A provider-wide success might belong to another account. Use the
+      // matched response or this row's own saved provider reading only.
+      const activeAt = (activeWs && (activeWs.fetched_at_ms || codexData.at))
+        || liveUsage?.fetched_at_ms
+        || (["fetched", "saved-account"].includes(q.origin) && q.cache_fetched_at_ms);
+      ageEl.removeAttribute("title");
+      delete row.dataset.confirmedAt;
+      if (activeAt && (liveUsage || snapshotRow)) {
+        row.dataset.confirmedAt = String(activeAt);
         ageEl.hidden = false;
-        ageEl.textContent = `⟳ ${fmtAgeMs(codexData.at)} ago`;
+        ageEl.textContent = readingTime(activeAt);
+        ageEl.title = `${providerHealth.strings(healthLocale).lastSuccess} · ${new Date(activeAt).toLocaleString(healthLocale)}`;
       }
 
       const lines = [];
+      if (ageEl.title) lines.push(ageEl.title);
       if (seat) lines.push(seat.detail);
       lines.push(priceDetail);
       if (["codex", "claude"].includes(q.provider) || resetCredits.count != null) lines.push(resetCredits.detail);
@@ -1815,6 +1898,7 @@
       state.receivedAt = Date.now();
       window.QhudSystemMetrics?.setStale(false);
       render();
+      tickAutoRefresh();
     });
 
     // Manual move/resize: compositor-side interactive move/resize

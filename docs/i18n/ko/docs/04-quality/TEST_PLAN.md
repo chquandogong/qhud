@@ -9,7 +9,7 @@
 
 # 테스트 계획
 
-> 상태: 개발 빌드의 Windows 공급자 패널 확인 · 날짜: 2026-11-25 · 담당: chquandogong
+> 상태: 개발 빌드의 Windows 공급자 패널 확인 · 날짜: 2026-12-06 · 담당: chquandogong
 
 <!-- qhud:anchor -->
 <a id="automated-gates"></a>
@@ -113,6 +113,8 @@ node scripts/check-repository.mjs
 <a id="manual-verification-checklist--windows-and-account-usage"></a>
 
 ## 수동 검증 체크리스트 — Windows와 계정 사용량
+
+5분 자동 갱신을 검증하려면 각 공급자에서 기능을 켜고 위젯을 실행해 둡니다. ⟳를 누르지 않고 두 차례에 걸쳐 각 계정의 마지막 확인 시각을 기록합니다. 백분율이 그대로여도 개인·팀 행의 시각을 따로 확인합니다. 조회에 실패한 계정은 이전 시각을 유지해야 합니다. Antigravity 서비스를 종료했다가 다시 열어 조회가 재개되는지 확인합니다.
 
 - 네이티브 WebView2 앱을 시작해 이동하고 크기를 조절하며 트레이, 기존 인스턴스의 `--peek`, 명시적 새로고침 버튼을 확인합니다.
 - tmux/herdr 백엔드 없이 창 0개와 실제 계정 행을 확인합니다. 재시작 후 새로고침 결과에 시각이 유지되며 예시 사용량으로 대체하지 않습니다.

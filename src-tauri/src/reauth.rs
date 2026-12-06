@@ -11,7 +11,7 @@ fn valid_key(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
-pub(crate) fn can_start(profile: &ConnectionProfile, state: &str) -> bool {
+pub(crate) fn can_start(profile: &ConnectionProfile, state: &str, matched_pin: bool) -> bool {
     if !valid_key(&profile.key)
         || !matches!(profile.provider.as_str(), "claude" | "codex")
         || !matches!(profile.scope.as_str(), "personal" | "team")
@@ -29,7 +29,7 @@ pub(crate) fn can_start(profile: &ConnectionProfile, state: &str) -> bool {
     // 'credential_expired' is assigned only after verifying the email and,
     // for Claude, the organization. Repair a missing or mismatched identity
     // only in an isolated directory. Preserve both possible default locations.
-    if state == "credential_expired" {
+    if state == "credential_expired" || (state == "login_required" && matched_pin) {
         return true;
     }
     let (default, name) = if profile.provider == "claude" {
@@ -471,20 +471,22 @@ mod tests {
     #[test]
     fn login_is_scoped_to_identity_and_protected_defaults() {
         let p = profile();
-        assert!(can_start(&p, "credential_expired"));
-        assert!(can_start(&p, "login_required"));
+        assert!(can_start(&p, "credential_expired", false));
+        assert!(can_start(&p, "login_required", false));
         for state in ["ready", "error"] {
-            assert!(!can_start(&p, state));
+            assert!(!can_start(&p, state, false));
         }
         let default = ConnectionProfile {
             directory: "~/.claude".into(),
             ..p.clone()
         };
         for state in ["login_required", "wrong_account", "wrong_scope"] {
-            assert!(can_start(&p, state));
-            assert!(!can_start(&default, state));
+            assert!(can_start(&p, state, false));
+            assert!(!can_start(&default, state, false));
         }
-        assert!(can_start(&default, "credential_expired"));
+        assert!(can_start(&default, "credential_expired", false));
+        assert!(can_start(&default, "login_required", true));
+        assert!(!can_start(&default, "wrong_account", true));
         let changed = ConnectionProfile {
             email: "other@example.com".into(),
             ..p.clone()

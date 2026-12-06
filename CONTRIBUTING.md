@@ -85,8 +85,8 @@ Do not run another Cargo command concurrently in that checkout. See the
   and reset instant. Missing data must not become an invented zero.
 - Preserve snapshot age and ownership. A successful parse is not proof that a
   stored value belongs to the current login.
-- Keep polling read-only. Provider requests require an explicit refresh or
-  reconnect action. The CLI handles OAuth. The Windows reconnect helper checks
+- Keep the local report read-only. Provider requests run after manual refresh,
+  reconnection, or per-provider opt-in to five-minute checks on this device. The CLI handles OAuth. The Windows reconnect helper checks
   the new login's email and workspace before updating the selected profile.
 - Keep Windows-specific adaptations scoped. Linux builds must continue to work
   from a normal clone without a developer's sibling dependency directory.

@@ -11,6 +11,7 @@
   const NAMES = { codex: "Codex", claude: "Claude", agy: "Antigravity" };
   const TEXT = {
     ko: {
+      autoOn: "자동 5분", autoOff: "자동 꺼짐", autoLabel: (name) => `로그인한 ${name} 계정의 사용량을 5분마다 확인`, checked: "확인",
       ready: "조회 준비", connected: "조회 성공", login_required: "로그인 필요", refresh_needed: "인증 갱신 대기",
       credential_expired: "인증 만료", cli_missing: "연결 도구 없음", not_running: "앱 미실행",
       unsupported: "연결 미지원", error: "조회 실패", unknown: "상태 미확인", loading: "조회 중…",
@@ -65,6 +66,7 @@
       terminalEmpty: "연결된 터미널 세션 없음 · 계정 사용량은 위에서 조회하세요.",
     },
     en: {
+      autoOn: "Auto 5m", autoOff: "Auto off", autoLabel: (name) => `Check signed-in ${name} accounts every 5 minutes`, checked: "Checked",
       ready: "Ready to fetch", connected: "Fetch succeeded", login_required: "Sign-in needed", refresh_needed: "Auth renewal needed",
       credential_expired: "Auth expired", cli_missing: "Connector missing", not_running: "App not running",
       unsupported: "Unsupported", error: "Fetch failed", unknown: "Not checked", loading: "Fetching…",
@@ -119,6 +121,7 @@
       terminalEmpty: "No connected terminal sessions · Refresh account usage above.",
     },
     zh: {
+      autoOn: "自动 5 分钟", autoOff: "自动已关", autoLabel: (name) => `每 5 分钟查询已登录的 ${name} 账户用量`, checked: "已查",
       ready: "可查询", connected: "查询成功", login_required: "需要登录", refresh_needed: "认证待更新",
       credential_expired: "认证已过期", cli_missing: "缺少连接工具", not_running: "应用未运行",
       unsupported: "暂不支持", error: "查询失败", unknown: "尚未检查", loading: "查询中…",

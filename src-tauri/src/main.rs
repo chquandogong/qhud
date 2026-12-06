@@ -246,12 +246,8 @@ fn ui_event(event: UiDiagnostic) {
     eprintln!("qhud ui: {}", ui_event_line(event));
 }
 
-/// Fetches every Codex workspace's quota, on explicit operator request.
-///
-/// The ONLY outbound network call in qhud, and it is never on a timer —
-/// the poll loop stays passive. Reads the access token already on disk and
-/// never runs the refresh grant (Codex refresh tokens are single-use and
-/// rotated; a failed write-back would break `codex login`).
+/// Manual and opt-in automatic Codex quota checks share this command. Only
+/// Codex itself can renew its login; no interactive browser flow is started.
 #[tauri::command]
 async fn fetch_codex_workspaces() -> Result<Vec<codex_usage::WorkspaceUsage>, String> {
     eprintln!("qhud ui: codex-workspace-fetch requested");
@@ -260,31 +256,30 @@ async fn fetch_codex_workspaces() -> Result<Vec<codex_usage::WorkspaceUsage>, St
     provider_health::finish_refresh(
         "codex",
         view::now_ms(),
-        out.as_ref().map_err(String::as_str).and_then(|rows| {
-            rows.iter()
+        out.as_ref().map_err(String::as_str).and_then(|batch| {
+            if batch.rate_limited {
+                return Err("Codex usage returned HTTP 429");
+            }
+            batch
+                .rows
+                .iter()
                 .any(|row| row.active)
                 .then_some(())
                 .ok_or("Default Codex account usage unavailable; another account succeeded")
         }),
     );
     match &out {
-        Ok(w) => {
-            eprintln!("qhud: codex fetch ok ({} workspaces)", w.len());
+        Ok(batch) => {
+            eprintln!("qhud: codex fetch ok ({} workspaces)", batch.rows.len());
             // Persisted so the rows survive a restart, dated (fetched_store).
-            fetched_store::record_codex(w, view::now_ms());
+            fetched_store::record_codex(batch, view::now_ms());
         }
         Err(e) => eprintln!("qhud: codex fetch failed: {e}"),
     }
-    out
+    out.map(|batch| batch.rows)
 }
 
-/// Explicit refresh for Claude's per-model usage windows.
-///
-/// The one place qhud sends a credential off the machine, and only from a
-/// click: the statusLine feed has no per-model windows, and nothing qhud can
-/// run refreshes ~/.claude.json's cache (verified: --version, doctor, mcp list,
-/// and a real headless --print all leave fetchedAtMs untouched). Never on a
-/// timer, and never runs the OAuth refresh grant.
+/// Read each Claude Code subscription through its own CLI without a model turn.
 #[tauri::command]
 async fn fetch_claude_usage() -> Result<Vec<claude_usage::AccountFetch>, String> {
     eprintln!("qhud ui: claude-usage-refresh requested");
@@ -294,18 +289,18 @@ async fn fetch_claude_usage() -> Result<Vec<claude_usage::AccountFetch>, String>
     provider_health::finish_refresh(
         "claude",
         view::now_ms(),
-        out.as_ref().map_err(String::as_str).and_then(|rows| {
-            rows.iter()
-                .any(|row| row.key == "default")
-                .then_some(())
-                .ok_or("Default Claude account usage unavailable; another account succeeded")
+        out.as_ref().map_err(String::as_str).and_then(|batch| {
+            if batch.rate_limited {
+                return Err("Claude usage rate limited (429)");
+            }
+            batch.default_error.as_deref().map_or(Ok(()), Err)
         }),
     );
     match &out {
-        Ok(accounts) => eprintln!("qhud: claude usage ok ({} accounts)", accounts.len()),
+        Ok(batch) => eprintln!("qhud: claude usage ok ({} accounts)", batch.rows.len()),
         Err(e) => eprintln!("qhud: claude usage failed: {e}"),
     }
-    out
+    out.map(|batch| batch.rows)
 }
 
 /// agy quota via the CLI's own loopback Connect RPC — no token, and
@@ -316,7 +311,7 @@ async fn fetch_claude_usage() -> Result<Vec<claude_usage::AccountFetch>, String>
 async fn fetch_agy_usage() -> Result<crate::usage_cache::CachedUsage, String> {
     eprintln!("qhud ui: agy-usage-refresh requested");
     provider_health::begin_refresh("agy", view::now_ms());
-    let out = agy_usage::fetch(view::now_ms()).await;
+    let out = read_agy_usage().await;
     provider_health::finish_refresh(
         "agy",
         view::now_ms(),
@@ -325,11 +320,21 @@ async fn fetch_agy_usage() -> Result<crate::usage_cache::CachedUsage, String> {
     match &out {
         Ok(u) => {
             eprintln!("qhud: agy usage ok ({} scoped pools)", u.scoped.len());
-            fetched_store::record_agy(u);
         }
         Err(e) => eprintln!("qhud: agy usage failed: {e}"),
     }
     out
+}
+
+async fn read_agy_usage() -> Result<crate::usage_cache::CachedUsage, String> {
+    let rows = agy_usage::fetch().await?;
+    let first = rows
+        .first()
+        .ok_or("Antigravity returned no confirmed account usage")?;
+    // Preserve the single-reading command response. The widget receives all
+    // verified accounts (and their own timestamps) on its next native report.
+    fetched_store::record_agy(&rows);
+    Ok(first.clone())
 }
 
 /// Re-exec the widget in place (frame-freeze heal, last rung — see
@@ -533,7 +538,10 @@ fn main() {
         // records each account to the store, so a GNOME-shortcut refresh
         // feeds the widget's next tick too.
         match rt.block_on(claude_usage::fetch_all(view::now_ms())) {
-            Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default()),
+            Ok(batch) => println!(
+                "{}",
+                serde_json::to_string_pretty(&batch.rows).unwrap_or_default()
+            ),
             Err(e) => eprintln!("qhud: claude usage failed: {e}"),
         }
         return;
@@ -550,9 +558,8 @@ fn main() {
                 return;
             }
         };
-        match rt.block_on(agy_usage::fetch(view::now_ms())) {
+        match rt.block_on(read_agy_usage()) {
             Ok(u) => {
-                fetched_store::record_agy(&u);
                 println!("{}", serde_json::to_string_pretty(&u).unwrap_or_default());
             }
             Err(e) => eprintln!("qhud: agy usage failed: {e}"),
@@ -593,9 +600,12 @@ fn main() {
             }
         };
         match rt.block_on(codex_usage::fetch_all_workspaces()) {
-            Ok(w) => {
-                fetched_store::record_codex(&w, view::now_ms());
-                println!("{}", serde_json::to_string_pretty(&w).unwrap_or_default());
+            Ok(batch) => {
+                fetched_store::record_codex(&batch, view::now_ms());
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&batch.rows).unwrap_or_default()
+                );
             }
             Err(e) => eprintln!("qhud: codex usage failed: {e}"),
         }

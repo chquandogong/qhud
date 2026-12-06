@@ -21,8 +21,9 @@ override this file.
 - Never commit or paste credentials, tokens, cookies, complete provider
   configuration, or live account data. Use synthetic fixtures and redact email
   addresses, account or organization IDs, session text, and local paths.
-- Keep polling read-only. Provider requests require an explicit refresh or
-  reconnect action. The provider CLI owns OAuth sign-in and token renewal.
+- Keep the two-second local report read-only. Provider requests run on explicit
+  refresh, reconnect, or device-level opt-in to five-minute refresh per provider.
+  The provider CLI owns OAuth sign-in and token renewal.
   On Windows, an interactive reconnect stages a new login and updates the
   selected profile only after verifying its account and workspace.
 - Keep each quota attached to its account, organization, model scope, duration,
