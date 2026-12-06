@@ -23,20 +23,20 @@
 | Windows x64 | 解压 ZIP，运行解压目录内的 `qhud.exe`。 | Microsoft Edge WebView2 Runtime。见 [Windows 设置](05-ops/WINDOWS.md)。 |
 | Linux x86_64 | 解压 tarball，安装版本目录内的二进制。 | GTK/WebKitGTK；参考系统为 Ubuntu 24.04。见 [Linux 运维](05-ops/RUNBOOK.md)。 |
 
-Linux v0.8.5 下载两个文件后：
+Linux v0.8.6 下载两个文件后：
 
 ```sh
-sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 Windows 下载后，将显示的摘要与 `.sha256` 文件比较：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.5-windows-x86_64.zip
-Get-Content .\qhud-v0.8.5-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.6-windows-x86_64.zip
+Get-Content .\qhud-v0.8.6-windows-x86_64.zip.sha256
 ```
 
 当前 release workflow 发布的压缩包还带 GitHub 构建来源证明。安装 GitHub CLI，将文件名替换为实际下载文件，验证压缩包本身而非 `.sha256` 配套文件：
@@ -58,7 +58,7 @@ sha256sum -c qhud-vX.Y.Z-sbom.cdx.json.sha256
 gh attestation verify ./qhud-vX.Y.Z-sbom.cdx.json --repo chquandogong/qhud
 ```
 
-Codex 和 Claude Code 使用各自的 CLI 登录。在 Windows 上，打开已登录的 Antigravity 原生应用，或保持 `agy` CLI 运行。启动 qhud 后点击供应商旁的 ⟳ 获取用量。便携包不注册快捷方式或自动启动。
+Codex 和 Claude Code 使用各自的 CLI 登录。在 Windows 上，保持已登录的 Antigravity 桌面应用运行即可自动查询。要在应用关闭后手动查询，请安装官方独立 `agy` CLI 1.5.22 或更高版本，并通过 CLI 登录 Google。启动 qhud 后点击供应商旁的 ⟳ 获取用量。便携包不注册快捷方式或自动启动。
 
 <!-- qhud:anchor -->
 <a id="read-the-widget"></a>
@@ -282,7 +282,7 @@ try {
 
 该示例登录后恢复 shell 原来的 `CODEX_HOME`。注册目录字符串会展开开头的 `~/` 或单独 `~`；JSON 文件中的 `%ENV%`、`$ENV`、`~\` 不展开。也可用绝对路径。
 
-Claude 行区分**账户和组织**。两个目录登录同一账户及组织，不会产生独立配额池。Antigravity 刷新运行中的服务所确认的账户。`known` 账户列表由操作者维护，qhud 不自动学习。忽略占位行不会隐藏实时账户。
+Claude 行区分**账户和组织**。两个目录登录同一账户及组织，不会产生独立配额池。Antigravity 桌面服务返回的邮箱标识该读数所属的账户。独立 CLI 未提供邮箱时，最新读数只在 Antigravity 区域显示一次。展开历史记录可查看此前已核实邮箱的读数。`known` 账户列表由操作者维护，qhud 不自动学习。忽略占位行不会隐藏实时账户。
 
 <!-- qhud:anchor -->
 <a id="windows-personal-and-team-profiles"></a>
@@ -353,7 +353,7 @@ Codex 团队配置档案还可以保存从工作区管理员 Members 页面单�
 
 点击 Codex、Claude 或 Antigravity 旁的**自动已关**，在本机为所需供应商开启**自动 5 分钟**。qhud 运行时，每个已启用的供应商使用已有登录，约每五分钟查询一次用量。手动刷新后，该供应商从此次查询重新计算间隔。查询失败的账户保留上次成功的读数和时间。连续失败的重试间隔最长为一小时。
 
-每个 Claude 账户和组织使用相应的 Claude Code 配置。Claude Code 管理会话有效期。需要重新认证时，点击对应账户行的登录按钮。Antigravity 查询正在运行的客户端或 CLI 返回的账户。关闭应用后，读数保留原有时间。待本地服务再次运行后，自动查询恢复。
+每个 Claude 账户和组织使用相应的 Claude Code 配置。Claude Code 管理会话有效期。需要重新认证时，点击对应账户行的登录按钮。在 Windows 上关闭 Antigravity 桌面应用后，每五分钟的自动查询会暂停，待其配额服务恢复后继续。应用关闭期间，可点击 ⟳ 通过官方 CLI 手动查询。
 
 即使用量尚不可用，Codex、Claude 和 Antigravity 也会显示。**可查询**表示已找到
 本地连接条件，**查询成功**表示已收到用量请求的响应。展开供应商状态可查看数据来源、最后
@@ -371,12 +371,11 @@ Codex 为当前账户使用已安装 CLI 的 `app-server`，并支持 Windows �
 
 如果 Codex 已返回所选工作区的最新用量，但本地凭据文件仍记录着过去的到期时间，小组件会同时显示最新用量和本地凭据过期状态。这次查询无需在浏览器中登录。
 
-Antigravity 支持现有 `agy` 监听器及正在运行的 Windows 原生应用的本地守护进程
-注册。连接验证进程和环回端口，将用量绑定到应用返回的账户。此本地接口可能随
-Antigravity 版本变化。若当前 CLI 身份不匹配保存结果，则标为**上次查询账户**，
-不声称它是应用当前的登录账户。若本地服务不可用，请启动/打开 Antigravity 后刷新。
+**在 Antigravity 桌面应用关闭后查询。** 点击 Antigravity 旁的 ⟳ 或运行 `qhud --agy-usage`。qhud 使用 CLI 保存的 Google 登录运行 `agy usage --json`，读取订阅配额时不会发起模型对话。若 CLI 要求认证，请通过 `agy` 登录 Google 后重试。桌面应用关闭期间，仅手动刷新会启动独立 CLI。 [Google 关于个人订阅配额查询的说明](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602)
 
-Antigravity 套餐标签使用所查询账户原生的 `userTier.name`，例如
+**手动查询 · 邮箱未确认**在 Antigravity 区域显示一组最新 CLI 用量及其确认时间，并在 CLI 确认套餐时显示套餐名称。该读数不会新增账号。展开**之前确认的账号记录**可查看此前已验证邮箱的用量及原始确认时间。Windows 桌面服务确认了更新的读数和邮箱后，小组件恢复显示该账号的当前用量。
+
+对于桌面应用已核实的账户，Antigravity 套餐标签使用该账户原生的 `userTier.name`，例如
 **Google AI Pro**，并与该账户的用量快照一起保存。升级提示或配额形态不视为
 当前套餐。新响应缺少套餐名称时会清除旧标签；显式账户 `plans` 覆盖仍优先。
 若供应商未提供名称且没有覆盖值，则不显示标签。已保存的套餐名称与用量值具有
@@ -393,7 +392,7 @@ Windows 源码构建可用 `scripts/Build-Windows.ps1 -DependenciesRoot <path>` 
 | --- | --- | --- |
 | Claude | 可用时的本地身份、状态行和用量缓存。 | 通过已安装的 `claude` CLI 的 `get_usage` 查询各账户及组织的用量，不向模型发送提示。 |
 | Codex | 本地身份及受支持窗格状态行数据。 | 当前账户通过 `codex app-server`，回退及保存的凭据使用用量/账户端点。 |
-| Antigravity | 可用时的本地账户、原生守护进程就绪状态及窗格信息。 | 经验证的 Windows 原生守护进程或正在运行的 `agy` 进程提供环回 RPC。 |
+| Antigravity | 可用时的本地账户、原生守护进程就绪状态及窗格信息。 | 正在运行的 Windows 应用的已验证守护进程，或运行中的 CLI 监听器。桌面应用关闭后，可手动通过独立 CLI 的 `agy usage --json` 查询。 |
 
 本地观测每 2 秒执行，不请求供应商 API。它可能从同时含凭据的文件中读取身份字段。Claude Code 处理 Claude 用量请求。Codex 可使用已有的访问令牌查询工作区。供应商 CLI 管理认证和令牌续期。五分钟设置控制 qhud 查询用量的频率。
 

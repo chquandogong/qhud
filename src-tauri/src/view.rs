@@ -281,6 +281,17 @@ pub fn provider_quotas(panes: &[PaneView]) -> Vec<ProviderQuota> {
         .collect()
 }
 
+pub const AGY_CLI_UNATTRIBUTED: &str = "cli-unattributed";
+
+fn cache_gauge(w: &crate::usage_cache::CachedWindow) -> Gauge {
+    Gauge {
+        pct: w.pct,
+        source: "providercache".to_string(),
+        reset_unix: w.reset_unix,
+        of_tokens: None,
+    }
+}
+
 /// Folds a provider usage snapshot into the quota strip (Claude's cache
 /// or ⟳ result; agy's loopback-RPC read — anything in the
 /// `CachedUsage` shape).
@@ -305,13 +316,6 @@ pub fn attach_usage_cache(
     origin: &'static str,
 ) {
     let Some(cache) = cache else { return };
-    let to_gauge = |w: &crate::usage_cache::CachedWindow| Gauge {
-        pct: w.pct,
-        source: "providercache".to_string(),
-        reset_unix: w.reset_unix,
-        of_tokens: None,
-    };
-
     if let Some(row) = payload.quotas.iter_mut().find(|q| q.provider == provider) {
         row.cache_fetched_at_ms = Some(cache.fetched_at_ms);
         row.scoped = cache.scoped.clone();
@@ -332,7 +336,7 @@ pub fn attach_usage_cache(
             .as_secs();
         let fill =
             |slot: &mut Option<Gauge>, w: Option<&crate::usage_cache::CachedWindow>| match slot {
-                None => *slot = w.map(to_gauge),
+                None => *slot = w.map(cache_gauge),
                 Some(g) if g.reset_unix.is_none() => {
                     g.reset_unix = w.and_then(|w| w.reset_unix).filter(|&t| t > now);
                 }
@@ -342,6 +346,17 @@ pub fn attach_usage_cache(
         fill(&mut row.d7, cache.seven_day.as_ref());
         return;
     }
+    if let Some(row) = snapshot_row(provider, cache, origin) {
+        payload.quotas.push(row);
+        payload.quotas.sort_by(|a, b| a.provider.cmp(&b.provider));
+    }
+}
+
+pub fn snapshot_row(
+    provider: &str,
+    cache: &crate::usage_cache::CachedUsage,
+    origin: &'static str,
+) -> Option<ProviderQuota> {
     // Some accounts expose only model-specific pools, extra spend, or a
     // verified plan. Keep that dated metadata without inventing a window.
     if cache.five_hour.is_none()
@@ -351,14 +366,14 @@ pub fn attach_usage_cache(
         && cache.reset_credits.is_none()
         && cache.plan_name.is_none()
     {
-        return;
+        return None;
     }
-    payload.quotas.push(ProviderQuota {
+    Some(ProviderQuota {
         reset_credits: cache.reset_credits,
         plan_name: cache.plan_name.clone(),
         provider: provider.to_string(),
-        h5: cache.five_hour.as_ref().map(to_gauge),
-        d7: cache.seven_day.as_ref().map(to_gauge),
+        h5: cache.five_hour.as_ref().map(cache_gauge),
+        d7: cache.seven_day.as_ref().map(cache_gauge),
         from_label: String::new(),
         session: String::new(),
         account: None,
@@ -366,8 +381,7 @@ pub fn attach_usage_cache(
         cache_fetched_at_ms: Some(cache.fetched_at_ms),
         scoped: cache.scoped.clone(),
         extra: cache.extra.clone(),
-    });
-    payload.quotas.sort_by(|a, b| a.provider.cmp(&b.provider));
+    })
 }
 
 /// Appends a quota row for an EXTRA Claude account (D-015) — one kept
@@ -496,14 +510,14 @@ pub fn attach_placeholders(
 ///
 /// Only rows that do not already carry an account are filled: an extra-
 /// account row (D-015) arrives with its own identity, and the FIRST
-/// detected entry per provider is the default account — stamping it over
-/// an extra row would relabel one account's numbers with another's name.
+/// detected entry per provider is the default account. A standalone CLI
+/// row intentionally stays anonymous even if another Google login exists.
 pub fn attach_accounts(
     payload: &mut Payload,
     accounts: &[(String, crate::accounts::AccountLabel)],
 ) {
     for quota in &mut payload.quotas {
-        if quota.account.is_some() {
+        if quota.account.is_some() || quota.origin == Some(AGY_CLI_UNATTRIBUTED) {
             continue;
         }
         quota.account = accounts

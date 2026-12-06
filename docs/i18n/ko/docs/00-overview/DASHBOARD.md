@@ -9,7 +9,7 @@
 
 # 대시보드 — qhud
 
-> 상태: v0.8.5 · 갱신: 2026-12-06 · 담당: chquandogong
+> 상태: v0.8.6 · 갱신: 2026-12-06 · 담당: chquandogong
 > 공개 프로젝트 현황입니다. Git 이력, 태그가 붙은 릴리스, workflow 실행이 기준 기록이며 아래 날짜별 관찰은 당시 검증 범위를 유지합니다.
 
 <!-- qhud:anchor -->
@@ -19,7 +19,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 현재 릴리스 | [v0.8.5](https://github.com/chquandogong/qhud/releases/tag/v0.8.5) · 5분 자동 갱신, 계정별 마지막 성공 시각, 공급자 CLI를 통한 인증 갱신. |
+| 현재 릴리스 | [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6) · Windows에서 Antigravity 앱을 닫은 뒤 수동 조회하며, 최신 사용량과 이전 계정 확인 기록을 구분해 표시합니다. |
 | Windows 자동 갱신 검증 | **2026-12-06, 배포 전 로컬 빌드.** 자동 갱신을 켜고 두 번 연속 확인했습니다. Codex 개인·팀 작업공간, Claude 유료 개인·팀 프로필, Antigravity의 현재 계정에서 각 행의 확인 시각이 갱신됐습니다. Claude Free 프로필에는 사용량 미제공이 표시됐습니다. |
 | 배포 내용 | Windows ZIP에는 추가 프로필 연결용 PowerShell 스크립트가 포함됩니다. 같은 릴리스에서 Linux 압축 파일과 CycloneDX SBOM도 받을 수 있습니다. |
 | Windows 계정 재연결 검증 | **2026-11-25, 배포 전 로컬 빌드.** 다른 이메일로 로그인된 Claude 팀 프로필을 복구했습니다. 위젯이 등록된 구성원과 조직을 확인하고 최신 5시간·주간 사용량을 표시했습니다. PowerShell 테스트로 Codex와 Claude의 이메일 불일치, 작업공간 불일치, 로그인 취소도 확인했습니다. |

@@ -84,14 +84,14 @@ qhud 将分散在各个命令行界面的账户配额和会话状态集中到小
 
 ## 安装
 
-**当前版本：[v0.8.5](https://github.com/chquandogong/qhud/releases/tag/v0.8.5)。** 两平台构建/测试均为发布门槛，每份压缩包都有 SHA-256 文件。
+**当前版本：[v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6)。** 两平台构建/测试均为发布门槛，每份压缩包都有 SHA-256 文件。
 
 | 下载 | 校验 |
 | --- | --- |
-| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-windows-x86_64.zip.sha256) |
-| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-linux-x86_64.tar.gz.sha256) |
+| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip.sha256) |
+| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz.sha256) |
 
-v0.8.5 可每五分钟自动查询 Codex、Claude 和 Antigravity 的用量。每个账户显示上次成功查询的时间。Codex 和 Claude Code 可通过各自的 CLI 为仍可续期的会话续期。 [v0.8.5 发布说明](docs/i18n/zh-CN/docs/05-ops/releases/v0.8.5.md)
+在 v0.8.6 中，关闭 Windows 版 Antigravity 后，仍可点击 ⟳ 查询配额。小组件仅显示一组手动查询结果及其确认时间。展开历史记录即可查看此前已确认邮箱的用量。 [v0.8.6 发布说明](docs/i18n/zh-CN/docs/05-ops/releases/v0.8.6.md)
 
 当前 release workflow 发布的压缩包还带 GitHub 构建来源证明。使用 GitHub CLI 时，将文件名替换为实际下载的压缩包路径；验证压缩包本身，而非其 `.sha256` 配套文件。
 
@@ -110,9 +110,9 @@ v0.7.2 之后的发布还包含 CycloneDX SBOM `qhud-vX.Y.Z-sbom.cdx.json`、其
 将压缩包及 SHA-256 文件下载到同一目录后：
 
 ```sh
-sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
@@ -126,7 +126,7 @@ Ubuntu 24.04 运行时依赖包括 `libwebkit2gtk-4.1-0`、`libgtk-3-0` 和用�
 - **移动和缩放：** 拖动顶部或页脚，使用角落控点调整大小。
 - **查看详情：** 选择账户行或会话卡片；悬停仪表查看准确重置时间。
 - **刷新用量。** 点击顶部 ⟳ 刷新全部供应商，或点击供应商旁的 ⟳ 仅刷新该供应商。
-- **每五分钟刷新。** 点击 Codex、Claude 或 Antigravity 旁的**自动已关**，即可为该供应商开启**自动 5 分钟**。每个账户显示上次成功查询的时间。查询 Antigravity 时，请保持已登录的客户端或 CLI 运行。
+- **每五分钟刷新。** 点击 Codex、Claude 或 Antigravity 旁的**自动已关**，即可为该供应商开启**自动 5 分钟**。每个账户显示上次成功查询的时间。在 Windows 上保持 Antigravity 桌面应用运行即可自动查询。关闭应用后，可点击 ⟳ 通过已登录的独立 CLI 手动查询。
 - **连接其他账户。** 注册 Codex 或 Claude 的个人或团队档案，用 ZIP 内的 PowerShell 脚本登录后刷新对应供应商。[Windows 档案设置](docs/i18n/zh-CN/docs/GUIDE.md#windows-personal-and-team-profiles)
 - **在 Windows 中重新连接。** 凭据过期时，点击该账户行的**重新登录**。如果独立配置已连接其他账户或组织，请点击**登录此账户**。qhud 核对邮箱和工作区后更新连接并查询用量。
 - **临时置顶：** 使用托盘 *Pin above windows*。
@@ -148,7 +148,7 @@ qhud --peek
 
 百分比属于一个**账户和时间窗口**。Spark 5H/7D 等模型独立限额，只有供应商为该登录返回时才显示。缺失限额不会以虚构零值填充，一个账户保存的用量不会套用另一账户名称。
 
-保存读数标明时间。剩余重置时间是倒计时，悬停仪表可看准确日期和时间。本地观测不请求供应商 API。由已安装的 Claude Code CLI 查询 Claude 账户用量。Codex 可使用已有的访问令牌查询工作区。供应商 CLI 管理令牌续期。在 Windows 上，运行中的 Antigravity 应用或 CLI 通过本地服务提供用量。
+保存读数标明时间。剩余重置时间是倒计时，悬停仪表可看准确日期和时间。本地观测不请求供应商 API。由已安装的 Claude Code CLI 查询 Claude 账户用量。Codex 可使用已有的访问令牌查询工作区。供应商 CLI 管理令牌续期。独立 Antigravity CLI 1.5.22 或更高版本可以使用已保存的 Google 登录查询配额，无需打开桌面应用。CLI 响应不含邮箱，**手动查询 · 邮箱未确认**只显示一组最新读数。展开**之前确认的账号记录**可查看此前已核实邮箱的用量。
 
 重置券表示可手动重置限额的次数。如果用量响应未给出数量，Claude 可显示上次在用量页记录的数量和确认时间。展开徽标可查看每种券的数量与到期时间。已过期的券会从总数中扣除。用量条旁的倒计时显示该限额距自动重置还有多久。
 

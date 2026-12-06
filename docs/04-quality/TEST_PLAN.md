@@ -146,6 +146,8 @@ implementation (synthetic-input evidence in DECISION_LOG D-008).
 
 To verify five-minute refresh, enable it for each provider and leave the widget running. Record each account’s last successful time twice without pressing ⟳. Check personal and team rows independently, including when their percentages stay unchanged. A failed account must keep its older time. Stop and restart the Antigravity service and confirm that checking resumes.
 
+On Windows, close Antigravity and leave qhud running with the five-minute setting enabled. After one interval, the Antigravity confirmation time should still match the last successful check. Press ⟳ and verify that **Manual check · email unverified** shows one set of quotas with a new time. Expand **Previous verified accounts** and check the saved emails, plans, usage and original times. While the app stays closed, wait through another interval and verify that the manual time remains unchanged. A newer email-verified desktop reading should restore the account view.
+
 - Start the native WebView2 app, move and resize it, and verify the tray,
   existing-instance `--peek`, and explicit refresh controls.
 - With no tmux/herdr backend, confirm zero panes and real account rows.

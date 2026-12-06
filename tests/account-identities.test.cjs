@@ -156,6 +156,58 @@ test("an older Antigravity button result cannot overwrite a newer account-owned 
   assert.equal(identities.antigravityUsageForAccount(fresh, { ...row, account: {} }), null);
 });
 
+test("CLI quota without an email appears immediately as its own dated row", () => {
+  const named = { provider: "agy", account: { email: a.email, account_id: a.email }, cache_fetched_at_ms: 100, h5: { pct: 9 } };
+  const cli = { account_id: null, fetched_at_ms: 200, plan_name: "Google AI Pro", five_hour: { pct: 0 }, scoped: [{ kind: "pool_5h", pct: 5 }] };
+  const rows = identities.withAntigravityCliReading([named], cli);
+  assert.equal(rows[0], named);
+  assert.equal(identities.antigravityUsageForAccount(cli, named), null);
+  const anonymous = rows[1];
+  assert.equal(anonymous.origin, "cli-unattributed");
+  assert.equal(anonymous.account, undefined);
+  assert.equal(anonymous.h5.pct, 0);
+  assert.equal(anonymous.scoped[0].pct, 5);
+  assert.equal(anonymous.plan_name, "Google AI Pro");
+  assert.equal(anonymous.cache_fetched_at_ms, 200);
+  assert.equal(identities.billingForAccount([{provider: "agy", email: a.email, cycle: "monthly"}],
+    {provider: "agy", planName: anonymous.plan_name}, anonymous.account), null);
+  assert.equal(identities.withAntigravityCliReading(rows, { ...cli, fetched_at_ms: 199 }), rows);
+  const newer = identities.withAntigravityCliReading(rows, { ...cli, fetched_at_ms: 201 });
+  assert.deepEqual(newer.map((q) => q.cache_fetched_at_ms), [100, 201]);
+  const verified = { ...cli, account_id: a.email };
+  assert.deepEqual(identities.withAntigravityCliReading(rows, verified), [named]);
+  assert.deepEqual(identities.withAntigravityCliReading(newer, verified), newer);
+  for (const invalid of [{...cli, fetched_at_ms: 99}, {...cli, five_hour: null, scoped: []}, {...cli, org_id: "unknown"}]) {
+    assert.deepEqual(identities.withAntigravityCliReading([named], invalid), [named]);
+  }
+});
+
+test("one current set of Antigravity gauges and expandable older account readings", () => {
+  const native = (account, at, pct) => ({ provider: "agy", origin: "saved-account", account,
+    cache_fetched_at_ms: at, h5: { pct }, plan_name: "Google AI Pro" });
+  const first = native(a, 100, 33);
+  const second = native(b, 120, 47);
+  const manual = { account_id: null, fetched_at_ms: 200, plan_name: "Google AI Pro", five_hour: { pct: 0 } };
+  for (const previous of [[], [first], [first, second]]) {
+    const rows = identities.withAntigravityCliReading(previous, manual);
+    const history = identities.antigravityHistory(rows);
+    assert.deepEqual([...history], previous);
+    assert.deepEqual(rows.filter(q => !history.has(q)).map(q => [q.account, q.h5.pct]), [[undefined, 0]]);
+    const verified = { ...manual, account_id: a.email, fetched_at_ms: 300 };
+    const restored = identities.withAntigravityCliReading(rows, verified);
+    assert.deepEqual(restored, previous);
+    assert.equal(identities.antigravityHistory(restored).size, 0);
+  }
+  const pane = { ...first, origin: "pane" }, pending = { ...first, cache_fetched_at_ms: null };
+  const other = { ...first, provider: "claude" };
+  const mixed = identities.withAntigravityCliReading([first, pane, pending, other], manual);
+  assert.deepEqual([...identities.antigravityHistory(mixed)], [first]);
+  for (const locale of ["en", "ko", "zh-CN"]) {
+    assert.ok(health.strings(locale).manualCliCheck);
+    assert.ok(health.strings(locale).verifiedHistory);
+  }
+});
+
 test("visible organization labels distinguish personal and team without inferring an unknown plan", () => {
   assert.equal(identities.organizationLabel("claude", { org_type: "claude_max" }), "개인");
   assert.equal(identities.organizationLabel("claude", { org_type: "claude_team", org: "Example" }), "팀 · Example");

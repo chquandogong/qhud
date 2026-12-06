@@ -203,6 +203,15 @@ test("auth rejection and application absence are actionable without rendering ra
   assert.equal(health.errorState("Claude credential expired"), "credential_expired");
 });
 
+test("a standalone Antigravity CLI is ready to check usage before its first successful fetch", () => {
+  for (const [locale, explanation] of [["en", /Select ⟳/], ["ko", /⟳를 누르면/], ["zh-CN", /点击 ⟳/]]) {
+    const view = health.view({ provider: "agy", state: "ready", code: "agy_cli_installed", source: "agy-cli" }, { now: NOW, locale });
+    assert.equal(view.state, "ready");
+    assert.equal(view.lastSuccess, null);
+    assert.match(view.detail, explanation);
+  }
+});
+
 test("successful empty response is not a fabricated zero quota", () => {
   const view = health.view({ provider: "agy", state: "connected", last_success_at_ms: NOW }, { now: NOW });
   assert.equal(view.label, "조회 성공");

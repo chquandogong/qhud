@@ -20,20 +20,20 @@ contains a versioned directory and comes with a separate SHA-256 file.
 | Windows x64 | Extract the ZIP; run `qhud.exe` inside the extracted directory. | Microsoft Edge WebView2 Runtime. See [Windows setup](05-ops/WINDOWS.md). |
 | Linux x86_64 | Extract the tarball; install the binary inside its versioned directory. | GTK/WebKitGTK; Ubuntu 24.04 is the reference system. See [Linux operations](05-ops/RUNBOOK.md). |
 
-For Linux v0.8.5, after downloading both files:
+For Linux v0.8.6, after downloading both files:
 
 ```sh
-sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 For a Windows download, compare the displayed digest with the `.sha256` file:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.5-windows-x86_64.zip
-Get-Content .\qhud-v0.8.5-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.6-windows-x86_64.zip
+Get-Content .\qhud-v0.8.6-windows-x86_64.zip.sha256
 ```
 
 Archives published by the current release workflow also carry GitHub build
@@ -66,7 +66,7 @@ sha256sum -c qhud-vX.Y.Z-sbom.cdx.json.sha256
 gh attestation verify ./qhud-vX.Y.Z-sbom.cdx.json --repo chquandogong/qhud
 ```
 
-For Codex and Claude Code, sign in through the provider CLI. For Antigravity on Windows, open the signed-in native app or keep the `agy` CLI running. Start qhud and press the provider’s ⟳ to fetch usage. The portable packages do not register shortcuts or automatic startup.
+For Codex and Claude Code, sign in through the provider CLI. For Antigravity on Windows, open the signed-in desktop app for automatic checks. For an on-demand check with the app closed, install the official standalone `agy` CLI (1.5.22 or later) and sign in to Google through it. Start qhud and press the provider’s ⟳ to fetch usage. The portable packages do not register shortcuts or automatic startup.
 
 ## Read the widget
 
@@ -322,7 +322,7 @@ expanded inside the JSON file. Absolute paths also work.
 
 Claude rows distinguish **account and organization**. Two directories signed
 into the same account and organization do not produce separate quota pools.
-Antigravity refreshes the account identified by its running service. A `known` account
+A verified Antigravity desktop reading belongs to the email returned by that service. An email-less standalone CLI reading appears once in the Antigravity section. Earlier email-bound readings are available in collapsed history. A `known` account
 list is maintained by the operator, not automatically learned by qhud. Forgetting
 a placeholder does not hide a live account.
 
@@ -396,7 +396,7 @@ plan, and qhud never infers a seat type from that plan.
 
 Select **Auto off** beside Codex, Claude or Antigravity to enable **Auto 5m** for that provider on this device. While qhud is running, each enabled provider checks usage about every five minutes using its existing login. A manual refresh restarts that provider’s interval. Each account retains its own last successful reading and time if a request fails. Repeated failures increase the retry interval to at most one hour.
 
-For Claude, keep each account and organization connected through its own Claude Code profile. Claude Code manages the lifetime of its session. Use the account row’s sign-in button when it asks you to authenticate again. Antigravity checks the account reported by its running app or CLI. If the app is closed, the last reading keeps its original time and automatic checks resume when the local service returns.
+For Claude, keep each account and organization connected through its own Claude Code profile. Claude Code manages the lifetime of its session. Use the account row’s sign-in button when it asks you to authenticate again. On Windows, Antigravity’s five-minute checks pause when the desktop app closes and resume when its quota service returns. While the app is closed, select ⟳ for an on-demand check through the official CLI.
 
 Codex, Claude, and Antigravity remain visible even before a quota is available.
 **Ready to fetch** means local prerequisites were found. **Fetch succeeded** means the provider
@@ -416,15 +416,11 @@ The access token used for usage checks can expire while the provider still recog
 
 If Codex returns fresh usage for the selected workspace but its local credential file still shows an old expiry, the widget shows both the new usage and the local expiry. That successful check requires no browser sign-in.
 
-Antigravity supports a running native Windows app's local daemon registration
-as well as the existing `agy` listener. The native connection validates the
-process and loopback port, then binds quota to the account returned by the app.
-This local app interface may change between Antigravity versions. If no current
-CLI identity matches a saved result, it is labelled **Last fetched account**;
-it is not a claim about the app's current login. Start/open Antigravity and
-refresh if its local service is unavailable.
+**Antigravity with the desktop app closed.** Select Antigravity’s ⟳ or run `qhud --agy-usage`. qhud invokes `agy usage --json` with the CLI’s saved Google login. The command reads subscription quota with zero model turns. If the CLI requests sign-in, sign in through `agy` and try again. The standalone CLI runs only on request when the desktop app is closed. [Google’s guidance on personal subscription quota checks](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602)
 
-The Antigravity plan badge uses the queried account's native `userTier.name`,
+**Manual check · email unverified** shows the latest successful CLI reading once in the Antigravity section, including its confirmation time and any plan the CLI confirms. This result does not create an account. Expand **Previous verified accounts** to see earlier email-bound readings with their original times. When the Windows desktop service confirms a newer reading and email, the widget shows that account’s current usage again.
+
+For a verified desktop account, the Antigravity plan badge uses its native `userTier.name`,
 such as **Google AI Pro**, saved with that account's usage snapshot. An upgrade
 prompt or quota shape is not treated as a current plan. A fresh response without
 the plan name clears the previous badge; an explicit account `plans` override
@@ -446,7 +442,7 @@ qmonster checkout. The default remains the adjacent `qhud-deps` directory.
 | --- | --- | --- |
 | Claude | Local identity, statusline, and usage cache where available. | The installed `claude` CLI checks each account and organization through `get_usage`, without sending a model prompt. |
 | Codex | Local identity and supported pane statusline data. | Active account via `codex app-server`; usage/account endpoints as fallback and for saved credentials. |
-| Antigravity | Local account, native daemon readiness, and pane information where available. | Verified native Windows daemon or a running `agy` process, over loopback RPC. |
+| Antigravity | Local account, native daemon readiness, and pane information where available. | Verified Windows daemon or running CLI listener. With the desktop closed, an explicit refresh can use standalone `agy usage --json`. |
 
 Local observation runs every 2 seconds and does not make provider API requests.
 It can read identity fields from files that also contain credentials. Claude Code owns its usage request. A Codex workspace request may use an existing access token. The provider CLI manages authentication

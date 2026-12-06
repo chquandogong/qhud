@@ -11,17 +11,20 @@
   const NAMES = { codex: "Codex", claude: "Claude", agy: "Antigravity" };
   const TEXT = {
     ko: {
+      manualCliCheck: "수동 조회 · 이메일 미확인", verifiedHistory: "이전 계정 확인 기록",
       autoOn: "자동 5분", autoOff: "자동 꺼짐", autoLabel: (name) => `로그인한 ${name} 계정의 사용량을 5분마다 확인`, checked: "확인",
       ready: "조회 준비", connected: "조회 성공", login_required: "로그인 필요", refresh_needed: "인증 갱신 대기",
       credential_expired: "인증 만료", cli_missing: "연결 도구 없음", not_running: "앱 미실행",
       unsupported: "연결 미지원", error: "조회 실패", unknown: "상태 미확인", loading: "조회 중…",
       readyDetail: "로컬 연결 정보를 찾았습니다. ⟳를 눌러 현재 사용량을 확인하세요.",
+      agy_cli_installedDetail: "앱이 닫혀 있습니다. ⟳를 누르면 공식 Antigravity CLI로 사용량을 조회합니다.",
+      autoPaused: "자동 대기", agyManualHint: "앱이 닫혀 있어 자동 갱신을 멈췄습니다. 지금 확인하려면 ⟳를 누르세요.",
       refresh_neededDetail: "저장된 액세스 인증이 만료됐습니다. ⟳를 누르면 Codex가 자체 로그인 갱신을 시도합니다.",
       connectedDetail: "마지막 사용량 요청에 응답했습니다. 수치는 조회 시점의 값입니다.",
       login_requiredDetail: "사용량 조회에 필요한 로그인을 확인할 수 없습니다.",
       credential_expiredDetail: "qhud가 사용하는 저장 인증이 만료됐습니다. 앱의 로그인 상태와 다를 수 있습니다.",
       cli_missingDetail: "사용량 조회에 필요한 연결 도구를 찾지 못했습니다.",
-      not_runningDetail: "Antigravity를 실행하고 로그인한 뒤 다시 조회하세요.",
+      not_runningDetail: "Antigravity를 실행하거나 독립형 Antigravity CLI를 설치하고 로그인한 뒤 다시 조회하세요.",
       unsupportedDetail: "현재 앱에서 읽을 수 있는 사용량 연결을 찾지 못했습니다.",
       errorDetail: "사용량을 갱신하지 못했습니다. 저장된 수치는 현재 값으로 간주하지 마세요.",
       rate_limitedDetail: "공급자가 조회 요청을 제한했습니다. 잠시 기다린 뒤 다시 조회하세요.",
@@ -66,17 +69,20 @@
       terminalEmpty: "연결된 터미널 세션 없음 · 계정 사용량은 위에서 조회하세요.",
     },
     en: {
+      manualCliCheck: "Manual check · email unverified", verifiedHistory: "Previous verified accounts",
       autoOn: "Auto 5m", autoOff: "Auto off", autoLabel: (name) => `Check signed-in ${name} accounts every 5 minutes`, checked: "Checked",
       ready: "Ready to fetch", connected: "Fetch succeeded", login_required: "Sign-in needed", refresh_needed: "Auth renewal needed",
       credential_expired: "Auth expired", cli_missing: "Connector missing", not_running: "App not running",
       unsupported: "Unsupported", error: "Fetch failed", unknown: "Not checked", loading: "Fetching…",
       readyDetail: "Local connection information was found. Press ⟳ to check current usage.",
+      agy_cli_installedDetail: "The desktop app is closed. Select ⟳ to check usage with the official Antigravity CLI.",
+      autoPaused: "Auto paused", agyManualHint: "Automatic checks pause while the app is closed. Select ⟳ to check now.",
       refresh_neededDetail: "The stored access credential expired. Press ⟳ to let Codex attempt its own sign-in renewal.",
       connectedDetail: "The last usage request succeeded. Numbers describe that fetch, not a live stream.",
       login_requiredDetail: "The sign-in needed to read usage could not be verified.",
       credential_expiredDetail: "The stored credential used by qhud has expired. The desktop app may use a different sign-in.",
       cli_missingDetail: "The connector needed to read usage could not be found.",
-      not_runningDetail: "Start Antigravity, sign in, then refresh.",
+      not_runningDetail: "Open Antigravity or install the standalone Antigravity CLI, then sign in and refresh.",
       unsupportedDetail: "No supported usage connection was found for the current app.",
       errorDetail: "Usage could not be refreshed. Stored numbers are not current readings.",
       rate_limitedDetail: "The provider limited usage requests. Wait before retrying.",
@@ -121,17 +127,20 @@
       terminalEmpty: "No connected terminal sessions · Refresh account usage above.",
     },
     zh: {
+      manualCliCheck: "手动查询 · 邮箱未确认", verifiedHistory: "之前确认的账号记录",
       autoOn: "自动 5 分钟", autoOff: "自动已关", autoLabel: (name) => `每 5 分钟查询已登录的 ${name} 账户用量`, checked: "已查",
       ready: "可查询", connected: "查询成功", login_required: "需要登录", refresh_needed: "认证待更新",
       credential_expired: "认证已过期", cli_missing: "缺少连接工具", not_running: "应用未运行",
       unsupported: "暂不支持", error: "查询失败", unknown: "尚未检查", loading: "查询中…",
       readyDetail: "已找到本地连接信息。点击 ⟳ 查询当前用量。",
+      agy_cli_installedDetail: "应用已关闭。点击 ⟳ 可通过官方 Antigravity CLI 查询用量。",
+      autoPaused: "自动已暂停", agyManualHint: "应用关闭时会暂停自动刷新。点击 ⟳ 可立即查询。",
       refresh_neededDetail: "已存访问凭据已过期。点击 ⟳ 让 Codex 尝试自行更新登录凭据。",
       connectedDetail: "上次用量请求成功。数值对应查询时刻，并非实时更新。",
       login_requiredDetail: "无法确认查询用量所需的登录状态。",
       credential_expiredDetail: "qhud 使用的已存凭据已过期，可能与桌面应用的登录状态不同。",
       cli_missingDetail: "未找到查询用量所需的连接工具。",
-      not_runningDetail: "启动 Antigravity 并登录后重新查询。",
+      not_runningDetail: "打开 Antigravity 或安装独立的 Antigravity CLI，登录后重新查询。",
       unsupportedDetail: "未找到当前应用支持的用量连接。",
       errorDetail: "未能更新用量。已保存的数值不是当前读数。",
       rate_limitedDetail: "供应商限制了用量查询请求。请稍后重试。",
@@ -360,7 +369,9 @@
       ? `${usage.some((q) => q.origin === "saved-account") ? t.savedAccount : t.saved} · ${quotaAt ? age(quotaAt, now, locale) : t.ageUnknown}`
       : state === "connected" ? t.noWindows : t.noData;
     const errorCode = { network: "network_error", unavailable: "refresh_unavailable" }[health.error_kind] || health.error_kind;
-    const detail = [(state === "error" && (t[`${errorCode}Detail`] || t[`${health.code}Detail`])) || t[`${state}Detail`] || t.unknownDetail];
+    const providerDetail = state === "error" ? t[`${errorCode}Detail`] || t[`${health.code}Detail`]
+      : state === "ready" ? t[`${health.code}Detail`] : null;
+    const detail = [providerDetail || t[`${state}Detail`] || t.unknownDetail];
     const exactDate = (ms) => new Date(ms).toLocaleString(localeKey(locale) === "zh" ? "zh-CN" : localeKey(locale) === "ko" ? "ko-KR" : "en-US");
     detail.push(lastSuccess ? `${t.lastSuccess}: ${exactDate(lastSuccess)}` : t.noSuccess);
     if (attempt) detail.push(`${t.lastAttempt}: ${exactDate(attempt)}`);

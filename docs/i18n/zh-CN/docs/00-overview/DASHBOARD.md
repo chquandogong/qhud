@@ -9,7 +9,7 @@
 
 # 项目看板 — qhud
 
-> 状态：v0.8.5 · 更新：2026-12-06 · 负责人：chquandogong
+> 状态：v0.8.6 · 更新：2026-12-06 · 负责人：chquandogong
 > 公开项目快照。Git 历史、带标签发布及 workflow 运行是权威记录；下方带日期观察保留其原始验证范围。
 
 <!-- qhud:anchor -->
@@ -19,7 +19,7 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 当前版本 | [v0.8.5](https://github.com/chquandogong/qhud/releases/tag/v0.8.5) · 每五分钟查询用量、按账户显示上次成功时间，并由供应商 CLI 管理会话续期。 |
+| 当前版本 | [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6) · 关闭 Windows 版 Antigravity 后可以手动查询配额，最新读数和此前已确认账号的记录分别显示。 |
 | Windows 自动刷新验证 | **2026-12-06，发布前的本地构建。** 开启自动刷新后连续检查两次。Codex 个人和团队工作区、Claude 付费个人和团队配置及 Antigravity 当前账户的确认时间均有更新。Claude Free 配置仍显示不提供用量。 |
 | 发布内容 | Windows ZIP 包含连接额外配置的 PowerShell 脚本。同一版本还提供 Linux 归档和 CycloneDX SBOM。 |
 | Windows 账户重连验证 | **2026-11-25，发布前的本地构建。** 修复了原先登录了其他邮箱的 Claude 团队配置。小组件核对登记的成员和组织后，显示了最新的五小时和每周用量。PowerShell 测试覆盖了 Codex 与 Claude 邮箱不符、工作区不符及取消登录的情况。 |

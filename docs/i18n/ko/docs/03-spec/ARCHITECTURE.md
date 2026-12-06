@@ -9,8 +9,8 @@
 
 # 아키텍처 — qhud
 
-> 상태: 지속 갱신(v0.8.5까지 반영) · 날짜: 2026-12-06 · 담당: chquandogong
-> SPEC(해야 하는 일) 및 DECISION_LOG(이렇게 구현한 이유)의 동반 문서입니다. 모듈 지도는 v0.8.5까지 반영하며 날짜별 검증은 TEST_PLAN에 보존합니다.
+> 상태: 지속 갱신(v0.8.6까지 반영) · 날짜: 2026-12-06 · 담당: chquandogong
+> SPEC(해야 하는 일) 및 DECISION_LOG(이렇게 구현한 이유)의 동반 문서입니다. 모듈 지도는 v0.8.6까지 반영하며 날짜별 검증은 TEST_PLAN에 보존합니다.
 
 <!-- qhud:anchor -->
 <a id="1-what-qhud-is-structurally"></a>
@@ -246,11 +246,11 @@ v0.6.0부터는 선택적입니다. `--demo`가 필요하며 실시간 탐색도
 | --- | --- | --- | --- |
 | Claude | qmonster를 통한 상태 표시줄; Claude Code 자체 디스크 사용량 캐시; `.claude.json`의 계정 정보 | 로그인 설정마다 설치된 `claude` CLI에 표준 입출력으로 `initialize`와 `get_usage` 전달 | Claude Code가 세션과 토큰 갱신을 관리 |
 | Codex | 창 상태 표시줄과 로컬 로그인 정보 | 등록한 로그인마다 `codex app-server`로 조회한 뒤 `wham/accounts/check`와 `wham/usage`로 다른 워크스페이스와 누락된 값을 조회합니다. | CLI가 로그인을 관리하며 HTTP는 저장된 액세스 토큰을 사용합니다. |
-| agy | CLI 계정 정보 및 Windows 네이티브 데몬의 준비 상태 | CLI 리스너 또는 검증된 네이티브 데몬을 루프백 RPC로 조회합니다. | Windows 데몬은 로컬 CSRF 토큰을 사용하며 CLI 리스너에는 토큰이 필요 없습니다. |
+| agy | 독립 CLI 설치 여부 및 데스크톱 서비스 준비 상태 | 실행 중인 서비스를 조회하거나 수동 조회 시 독립 CLI에서 `agy usage --json`을 실행합니다. | 공식 CLI가 Google 로그인을 관리합니다. 최신 CLI 사용량은 공급자 항목에 한 번 표시합니다. 이메일을 확인한 이전 조회값은 접힌 기록에서 볼 수 있습니다. |
 
 모든 공급자에 세 규칙을 적용합니다(D-014, D-016).
 
-- **기본은 로컬 관찰입니다.** 관찰 루프는 로컬 파일과 멀티플렉서를 읽습니다. 기기에서 자동 갱신을 켜면 `ui/auto-refresh.js`가 최신 네이티브 보고서를 확인해 활성화된 공급자의 기존 조회 명령을 약 5분마다 실행합니다. 공급자마다 진행 중인 요청을 기다리고 실패하면 재시도 간격을 늘립니다. Antigravity는 로컬 서비스가 실행될 때까지 기다립니다.
+- **기본은 로컬 관찰입니다.** 관찰 루프는 로컬 파일과 멀티플렉서를 읽습니다. 기기에서 자동 갱신을 켜면 `ui/auto-refresh.js`가 최신 네이티브 보고서를 확인해 활성화된 공급자의 기존 조회 명령을 약 5분마다 실행합니다. 공급자마다 진행 중인 요청을 기다리고 실패하면 재시도 간격을 늘립니다. Windows에서 Antigravity 자동 조회는 앱의 로컬 서비스가 실행될 때까지 기다립니다. 독립 CLI는 수동 조회로 실행합니다.
 - **Refresh grant를 실행하지 않습니다.** Codex refresh token은 일회용이며 회전합니다. 회전 결과를 저장하지 못하면 운영자의 로그인이 깨집니다. Claude Code 자체 갱신과 경합해도 로그인이 깨지므로 Claude 토큰과도 경합하지 않습니다.
 - **위임을 우선합니다.** 공급자 자체 프로세스가 응답할 수 있으면 맡깁니다. 그러면 토큰 회전과 키링 자격 증명은 공급자가 관리합니다.
 
@@ -258,7 +258,7 @@ v0.6.0부터는 선택적입니다. `--demo`가 필요하며 실시간 탐색도
 
 **Codex.** 각 설정 홈에서 `codex app-server`가 stdio로 한도를 반환합니다. `CODEX_HOME`은 해당 자식 프로세스에서만 설정합니다. qhud는 호출 전후의 로그인 계정과 워크스페이스가 일치하는지 확인합니다. 이어서 저장된 자격 증명으로 다른 워크스페이스를 찾고, 다른 워크스페이스의 응답은 요청한 ID가 일치해야 사용합니다. 확인 가능한 이메일과 워크스페이스 ID를 함께 사용해 중복을 제거합니다. 한도별 맵은 누락·null·빈 값일 수 있습니다. v0.6.0부터 최상위 한도와 모델별 맵 중 하나만 있어도 되며 각 기본 한도는 한 번 표시합니다.
 
-**Antigravity.** Windows 네이티브 데몬은 PID, 루프백 포트, 로컬 CSRF 토큰을 등록합니다. qhud는 실행 파일과 포트 소유권을 검증한 뒤 토큰을 보내며, 같은 프로세스에서 한도 조회 전후의 계정을 확인합니다. 도중에 계정 또는 요금제가 바뀌면 결과를 버립니다. 해당 계정의 `userTier.name`이 있으면 네이티브 요금제 이름으로 표시합니다. agy CLI 리스너는 토큰이 필요 없으며, Linux는 `/proc/net/tcp`에서 소켓 inode를 대조합니다. CLI 스냅샷은 조회 시점의 계정 정보를 유지합니다.
+**Antigravity.** Windows 네이티브 데몬은 PID, 루프백 포트, 로컬 CSRF 토큰을 등록합니다. qhud는 실행 파일과 포트 소유권을 검증한 뒤 토큰을 보내며, 같은 프로세스에서 한도 조회 전후의 계정을 확인합니다. 도중에 계정 또는 요금제가 바뀌면 결과를 버립니다. 해당 계정의 `userTier.name`이 있으면 네이티브 요금제 이름으로 표시합니다. agy CLI 리스너는 토큰이 필요 없으며, Linux는 `/proc/net/tcp`에서 소켓 inode를 대조합니다. 독립 CLI의 `agy usage --json`은 사용 한도를 반환하며 이메일은 제공하지 않습니다. qhud는 조회 전후 CLI에서 확인된 요금제를 함께 기록하고 이메일을 확인한 계정 행과 별도로 저장합니다.
 
 <!-- qhud:anchor -->
 <a id="15-parsing-and-the-snapshot-shape"></a>
@@ -361,7 +361,7 @@ qhud는 qmonster 자체 디렉터리에 아무것도 쓰지 않습니다. TUI가
 | `src-tauri/src/reauth.rs` | Windows 프로필별 로그인 가능 여부 검사와 등록 프로필 명령 |
 | `scripts/Connect-Account.ps1` | 공식 공급자 CLI 실행 및 로그인 결과 검증 후 적용 |
 | `src-tauri/src/provider_health.rs` | 로컬 연결 상태 및 사용량 조회 결과 진단 |
-| `src-tauri/src/agy_usage.rs` | 두 플랫폼의 agy loopback RPC와 포트 탐색 |
+| `src-tauri/src/agy_usage.rs`, `src-tauri/src/agy_cli.rs` | Antigravity 로컬 서비스 탐색, 조회 경로 선택 및 독립 CLI 사용량 조회 |
 | `src-tauri/src/fetched_store.rs` | 새로고침 저장, 원자적 쓰기, 동시 쓰기 잠금 |
 | `src-tauri/src/frame_guard.rs` | 픽셀 샘플링과 단계별 복구(Linux) |
 | `src-tauri/src/demo.rs` | 시각 일치 검증 데이터 |

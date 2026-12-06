@@ -9,8 +9,8 @@
 
 # 架构 — qhud
 
-> 状态：持续维护（已更新至 v0.8.5） · 日期：2026-12-06 · 负责人：chquandogong
-> 与 SPEC（必须做什么）及 DECISION_LOG（为何这样构建）配套。模块地图已更新至 v0.8.5；带日期验证保存在 TEST_PLAN。
+> 状态：持续维护（已更新至 v0.8.6） · 日期：2026-12-06 · 负责人：chquandogong
+> 与 SPEC（必须做什么）及 DECISION_LOG（为何这样构建）配套。模块地图已更新至 v0.8.6；带日期验证保存在 TEST_PLAN。
 
 <!-- qhud:anchor -->
 <a id="1-what-qhud-is-structurally"></a>
@@ -249,11 +249,11 @@ reset_unix, of_tokens}`；`origin` 为 `pane`、`cache` 或 `fetched`，前端�
 | --- | --- | --- | --- |
 | Claude | 通过 qmonster 取得状态行；Claude Code 自有磁盘用量缓存；从 `.claude.json` 取得身份 | 使用已安装的 `claude` CLI，对每个已登录配置通过标准输入输出发送 `initialize` 和 `get_usage` | Claude Code 管理会话和令牌续期。 |
 | Codex | 窗格状态行与本地登录身份 | 先用 `codex app-server` 查询各配置的登录，再通过 `wham/accounts/check` 和 `wham/usage` 查询其他工作区或补充缺失读数。 | CLI 管理自己的登录，HTTP 使用已保存的访问令牌。 |
-| agy | CLI 身份及 Windows 原生守护进程的就绪状态 | 通过环回 RPC 查询 CLI 监听器或经验证的原生守护进程。 | Windows 守护进程使用本机 CSRF 令牌，CLI 监听器无需令牌。 |
+| agy | 独立 CLI 可用性及桌面服务就绪状态 | 查询运行中的服务，或在手动刷新时运行独立 CLI 的 `agy usage --json`。 | 官方 CLI 管理 Google 登录，最新 CLI 用量仅在供应商区域显示一次；已确认邮箱的历史读数默认折叠。 |
 
 三条规则适用于所有路径（D-014、D-016）：
 
-- **默认只进行本地观测。** 轮询只读取本地文件和多路复用器。在本机开启自动刷新后，`ui/auto-refresh.js` 检查最新的本机报告，约每五分钟调用一次已启用供应商的查询命令。每个供应商分别等待上次请求完成，失败后延长重试间隔。Antigravity 会等待本地服务运行。
+- **默认只进行本地观测。** 轮询只读取本地文件和多路复用器。在本机开启自动刷新后，`ui/auto-refresh.js` 检查最新的本机报告，约每五分钟调用一次已启用供应商的查询命令。每个供应商分别等待上次请求完成，失败后延长重试间隔。Windows 上的 Antigravity 定时查询会等待桌面服务恢复。独立 CLI 仅由手动查询启动。
 - **绝不执行 refresh grant。** Codex refresh token 单次使用并轮换；未保存轮换结果会破坏操作者登录。也不与 Claude 的刷新竞争，因为与 Claude Code 自身刷新竞争同样会破坏登录。
 - **优先委托。** 供应商自身进程能够回答时，就让它回答，使令牌轮换和钥匙串凭据由供应商负责。
 
@@ -261,7 +261,7 @@ reset_unix, of_tokens}`；`origin` 为 `pane`、`cache` 或 `fetched`，前端�
 
 **Codex。** 各配置主目录下的 `codex app-server` 通过 stdio 返回限额。`CODEX_HOME` 仅对子进程生效。qhud 核对调用期间的登录账户及工作区保持一致，然后用保存的凭据查找其他工作区。每次跨工作区查询的响应必须带有与请求匹配的 ID。用工作区 ID 和可取得的邮箱去重。各限额映射可以缺失、为 null 或为空。自 v0.6.0 起，顶层池或各模型映射只要有一个即可，各主池仅显示一次。
 
-**Antigravity。** Windows 原生守护进程注册 PID、环回端口和本机 CSRF 令牌。qhud 在发送令牌前核实可执行文件和端口归属，在查询配额前后读取同一进程的账户信息。如果账户或套餐在期间发生变化，将丢弃读数。账户的 `userTier.name` 提供可选的原生套餐名。agy CLI 监听器无需令牌，Linux 通过 `/proc/net/tcp` 匹配 socket inode。CLI 快照保留刷新时读取的身份。
+**Antigravity。** Windows 原生守护进程注册 PID、环回端口和本机 CSRF 令牌。qhud 在发送令牌前核实可执行文件和端口归属，在查询配额前后读取同一进程的账户信息。如果账户或套餐在期间发生变化，将丢弃读数。账户的 `userTier.name` 提供可选的原生套餐名。agy CLI 监听器无需令牌，Linux 通过 `/proc/net/tcp` 匹配 socket inode。独立 CLI 的 `agy usage --json` 返回配额窗口，响应不含邮箱。qhud 记录查询前后均获 CLI 确认的套餐，并将结果与已核实邮箱的账户分开保存。
 
 <!-- qhud:anchor -->
 <a id="15-parsing-and-the-snapshot-shape"></a>
@@ -364,7 +364,7 @@ qhud 不写入 qmonster 自身目录。该状态由 TUI 管理，第二个写入
 | `src-tauri/src/reauth.rs` | 检查 Windows 配置是否可以登录并处理已登记配置的登录命令 |
 | `scripts/Connect-Account.ps1` | 运行供应商官方 CLI，在更新连接前验证登录结果 |
 | `src-tauri/src/provider_health.rs` | 本机连接状态和用量查询的有限诊断 |
-| `src-tauri/src/agy_usage.rs` | 两个平台的 agy 环回 RPC 和端口发现 |
+| `src-tauri/src/agy_usage.rs`, `src-tauri/src/agy_cli.rs` | Antigravity 本地服务发现、配额查询路径及独立 CLI 用量 |
 | `src-tauri/src/fetched_store.rs` | 刷新持久化、原子写入、并发写锁 |
 | `src-tauri/src/frame_guard.rs` | 像素采样和恢复阶梯（Linux） |
 | `src-tauri/src/demo.rs` | 一致性夹具 |

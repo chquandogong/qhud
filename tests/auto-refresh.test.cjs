@@ -311,6 +311,18 @@ test("an expired default Claude login can use its CLI without an extra registere
   await refresh;
 });
 
+test("Antigravity with desktop closed never schedules CLI usage, including after a manual success", () => {
+  const h = harness("agy");
+  Object.assign(h.health, { manual_refresh_only: true, cli_available: true });
+  assert.equal(h.tick(), undefined);
+  Object.assign(h.health, { state: "connected", code: "refresh_ok", last_success_at_ms: h.now() });
+  h.fetch.finishedAt = h.now();
+  h.fetch.state = "done";
+  h.advance(20 * INTERVAL_MS);
+  assert.equal(h.tick(), undefined);
+  assert.equal(h.calls(), 0);
+});
+
 test("Antigravity restart does not bypass a provider rate limit or use active demos", async () => {
   const h = harness("agy");
   h.report.source = "demo";

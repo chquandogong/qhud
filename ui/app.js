@@ -451,7 +451,8 @@
   for (const [provider, check] of Object.entries(usageChecks)) {
     check.setting = `qhud.${provider}AutoRefresh`;
     check.enabled = store.get(check.setting) === "1";
-    check.scheduler = window.QhudAutoRefresh.controller({ provider, refresh: check.refresh });
+    const refresh = provider === "agy" ? () => refreshAgyUsage(true) : check.refresh;
+    check.scheduler = window.QhudAutoRefresh.controller({ provider, refresh });
   }
 
   function registeredProfile(key) {
@@ -537,17 +538,17 @@
     }
   }
 
-  function refreshAgyUsage() {
-    return agyFetch.pending ??= readAgyUsage().finally(() => { agyFetch.pending = null; });
+  function refreshAgyUsage(automatic = false) {
+    return agyFetch.pending ??= readAgyUsage(automatic).finally(() => { agyFetch.pending = null; });
   }
-  async function readAgyUsage() {
+  async function readAgyUsage(automatic) {
     agyFetch.state = "loading";
     agyFetch.error = null;
     render();
     try {
       const inv = window.__TAURI__?.core?.invoke;
       if (!inv) throw new Error("not running under Tauri");
-      agyFetch.data = await inv("fetch_agy_usage");
+      agyFetch.data = await inv("fetch_agy_usage", { automatic });
       agyFetch.at = agyFetch.data.fetched_at_ms;
       agyFetch.state = "done";
     } catch (e) {
@@ -1072,8 +1073,9 @@
         const t = providerHealth.strings(healthLocale);
         auto.hidden = !window.__TAURI__?.core?.invoke || state.payload?.source === "demo";
         const enabled = usageChecks[provider].enabled;
-        auto.textContent = enabled ? t.autoOn : t.autoOff;
-        auto.title = t.autoLabel(model.name);
+        const paused = enabled && health.manual_refresh_only;
+        auto.textContent = paused ? t.autoPaused : enabled ? t.autoOn : t.autoOff;
+        auto.title = paused ? t.agyManualHint : t.autoLabel(model.name);
         auto.setAttribute("aria-label", `${auto.title} · ${auto.textContent}`);
         auto.setAttribute("aria-pressed", String(enabled));
       }
@@ -1147,8 +1149,35 @@
       identities.email(account.textContent) === row.dataset.login);
   }
 
-  // Keep the keyed rows and disclosure elements in place across polls.
-  // Sorting operates only on their position, never on their readings.
+  function placeAccountGroups(groups, previous, existing, provider, inHistory = false) {
+    for (const group of groups) {
+      if (!group.email) {
+        const row = group.rows[0].row;
+        if (previous.nextElementSibling !== row) previous.after(row);
+        previous = row;
+        continue;
+      }
+      const key = JSON.stringify([provider, group.email, inHistory]);
+      let container = existing.get(key);
+      if (!container) {
+        container = el("section", "q-account-group");
+        container.dataset.groupKey = key;
+        container.setAttribute("aria-label", group.email);
+        container.append(el("h3", "q-account-heading", group.email));
+      }
+      existing.delete(key);
+      if (previous.nextElementSibling !== container) previous.after(container);
+      previous = container;
+      let child = container.firstElementChild;
+      for (const { row } of group.rows) {
+        if (child.nextElementSibling !== row) child.after(row);
+        child = row;
+      }
+    }
+    return previous;
+  }
+
+  // Keep the keyed rows and the history disclosure in place across polls.
   function organizeAccountRows() {
     const existing = new Map(Array.from(quotasEl.querySelectorAll(".q-account-group"),
       (group) => [group.dataset.groupKey, group]));
@@ -1156,31 +1185,25 @@
       const provider = section.dataset.sect;
       const rows = Array.from(quotasEl.querySelectorAll(`.q-row[data-group-provider="${CSS.escape(provider)}"]`),
         (row) => ({ row, email: row.dataset.login, scope: row.dataset.scope }));
-      let previous = section;
-      for (const group of identities.groupAccountRows(rows)) {
-        if (!group.email) {
-          const row = group.rows[0].row;
-          if (previous.nextElementSibling !== row) previous.after(row);
-          previous = row;
-          continue;
-        }
-        const key = JSON.stringify([provider, group.email]);
-        let container = existing.get(key);
-        if (!container) {
-          container = el("section", "q-account-group");
-          container.dataset.groupKey = key;
-          container.setAttribute("aria-label", group.email);
-          container.append(el("h3", "q-account-heading", group.email));
-        }
-        existing.delete(key);
-        if (previous.nextElementSibling !== container) previous.after(container);
-        previous = container;
-        let child = container.firstElementChild;
-        for (const { row } of group.rows) {
-          if (child.nextElementSibling !== row) child.after(row);
-          child = row;
-        }
+      const current = rows.filter(({ row }) => !row.hasAttribute("data-agy-history"));
+      const last = placeAccountGroups(identities.groupAccountRows(current), section, existing, provider);
+      if (provider !== "agy") continue;
+      const history = identities.groupAccountRows(rows.filter(({ row }) => row.hasAttribute("data-agy-history")));
+      let panel = quotasEl.querySelector(".q-agy-history");
+      if (!history.length) {
+        panel?.remove();
+        continue;
       }
+      if (!panel) {
+        panel = el("details", "q-agy-history");
+        panel.append(el("summary"));
+      }
+      if (last.nextElementSibling !== panel) last.after(panel);
+      const summary = panel.firstElementChild;
+      const label = [providerHealth.strings(healthLocale).verifiedHistory,
+        history.length === 1 && history[0].email].filter(Boolean).join(" · ");
+      if (summary.textContent !== label) summary.textContent = label;
+      placeAccountGroups(history, summary, existing, provider, true);
     }
     for (const empty of existing.values()) empty.remove();
   }
@@ -1258,12 +1281,14 @@
       if (!header.isConnected) quotasEl.append(header);
     }
     const aliveRows = new Set();
+    const history = identities.antigravityHistory(quotas);
     for (const q of quotas) {
       // One row per (provider, account) — a provider may carry several
       // accounts now (D-015), so the provider alone no longer keys a row.
       // (account, org) keys the row: one claude.ai account can hold a
       // team seat and a personal org — separate pools, separate rows.
-      const acctKey = identities.accountKey(q.account);
+      const cliUnattributed = q.provider === "agy" && q.origin === "cli-unattributed";
+      const acctKey = cliUnattributed ? q.origin : identities.accountKey(q.account);
       aliveProviders.add(q.provider);
       aliveRows.add(`${q.provider} ${acctKey}`);
       let row = quotasEl.querySelector(
@@ -1304,7 +1329,8 @@
         (activeWs && codexData.freshKeys.has(identities.workspaceKey(activeWs)) ? wsToUsage(activeWs) : null);
       // The provider name lives in the section header now, so the row's own
       // slot carries the ACCOUNT — the thing that actually differs per row.
-      row.querySelector(".q-prov").textContent = "";
+      row.toggleAttribute("data-agy-history", history.has(q));
+      row.querySelector(".q-prov").textContent = cliUnattributed ? providerHealth.strings(healthLocale).manualCliCheck : "";
       // Whose quota this is. Without it two logins on one provider are
       // indistinguishable; the chip stays empty when no account is known.
       const acctEl = row.querySelector(".q-acct");
@@ -1422,11 +1448,12 @@
       // would wrongly imply the visible gauges are stale. "cache" is the
       // CLI's own on-disk copy; "fetched" is qhud's last explicit ⟳.
       const ageEl = row.querySelector(".q-age");
-      const snapshotRow = ["cache", "fetched", "saved-account"].includes(q.origin);
+      const fetchedRow = cliUnattributed || q.origin === "fetched" || q.origin === "saved-account";
+      const snapshotRow = fetchedRow || q.origin === "cache";
       const showAge = snapshotRow && row.dataset.cacheAge;
       ageEl.textContent = !showAge
         ? ""
-        : q.origin === "fetched" || q.origin === "saved-account"
+        : fetchedRow
           ? `⟳ ${row.dataset.cacheAge} ago`
           : `~${row.dataset.cacheAge} old`;
       ageEl.hidden = !showAge;
@@ -1434,7 +1461,7 @@
       // matched response or this row's own saved provider reading only.
       const activeAt = (activeWs && (activeWs.fetched_at_ms || codexData.at))
         || liveUsage?.fetched_at_ms
-        || (["fetched", "saved-account"].includes(q.origin) && q.cache_fetched_at_ms);
+        || (fetchedRow && q.cache_fetched_at_ms);
       ageEl.removeAttribute("title");
       delete row.dataset.confirmedAt;
       if (activeAt && (liveUsage || snapshotRow)) {
@@ -1456,7 +1483,9 @@
         lines.push(
           `from the provider's on-disk snapshot, ${row.dataset.cacheAge} old`,
         );
-      } else if (q.origin === "fetched" || q.origin === "saved-account") {
+      } else if (cliUnattributed) {
+        lines.push(providerHealth.strings(healthLocale).manualCliCheck);
+      } else if (fetchedRow) {
         lines.push(
           `from qhud's last ⟳, ${row.dataset.cacheAge} ago`,
         );
@@ -1523,7 +1552,7 @@
         h5 = liveUsage.five_hour ? { ...liveUsage.five_hour, source: "live" } : null;
         d7 = liveUsage.seven_day ? { ...liveUsage.seven_day, source: "live" } : null;
         scoped = liveUsage.scoped || [];
-      } else if (["fetched", "cache", "saved-account"].includes(q.origin)) {
+      } else if (snapshotRow) {
         // The whole row is snapshot data wearing its age caption, so its
         // scoped windows may render as gauges too. On a PANE row they
         // stay tooltip-only: a day-old per-model value next to live
@@ -1587,7 +1616,7 @@
 
     patchRefreshAll();
     try {
-      renderQuotas(p.quotas || []);
+      renderQuotas(identities.withAntigravityCliReading(p.quotas || [], agyFetch.state === "done" ? agyFetch.data : null));
       // After the provider rows: workspace rows anchor to the codex row,
       // and before any in-session fetch they come from the payload's
       // stored copy.
