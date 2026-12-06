@@ -84,15 +84,15 @@ qhud는 여러 명령행 인터페이스에 흩어진 계정 할당량과 세션
 
 ## 설치
 
-**현재 릴리스: [v0.8.5](https://github.com/chquandogong/qhud/releases/tag/v0.8.5).**
+**현재 릴리스: [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6).**
 두 플랫폼의 빌드/테스트 작업을 통과해야 공개합니다. 각 아카이브에는 SHA-256 파일이 있습니다.
 
 | 다운로드 | 검증 |
 | --- | --- |
-| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-windows-x86_64.zip.sha256) |
-| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-linux-x86_64.tar.gz.sha256) |
+| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip.sha256) |
+| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz.sha256) |
 
-v0.8.5에서는 Codex·Claude·Antigravity 사용량을 5분마다 자동으로 확인할 수 있습니다. 각 계정에는 마지막 성공 시각이 표시됩니다. Codex와 Claude Code는 자체 CLI에서 갱신 가능한 로그인을 연장합니다. [v0.8.5 릴리스 노트](docs/i18n/ko/docs/05-ops/releases/v0.8.5.md)
+v0.8.6에서는 Windows에서 Antigravity 앱을 닫아도 ⟳를 눌러 한도를 확인할 수 있습니다. 수동 조회값과 확인 시각을 한 번 표시하며, 이전에 이메일을 확인한 계정의 사용량은 기록을 펼쳐 볼 수 있습니다. [v0.8.6 릴리스 노트](docs/i18n/ko/docs/05-ops/releases/v0.8.6.md)
 
 현재 release workflow로 게시한 아카이브는 GitHub 빌드 출처 증명도 제공합니다. GitHub CLI에서 실제 다운로드한 아카이브 경로를 사용해 확인하세요. `.sha256` 파일이 아닌 아카이브 자체를 검증합니다.
 
@@ -111,9 +111,9 @@ ZIP을 풀고 버전 디렉터리 안의 `qhud.exe`를 실행합니다. Microsof
 아카이브와 SHA-256 파일을 같은 디렉터리에 다운로드한 뒤 실행합니다.
 
 ```sh
-sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
@@ -128,7 +128,7 @@ Ubuntu 24.04 런타임 의존성에는 `libwebkit2gtk-4.1-0`, `libgtk-3-0`, 트�
 - **이동 및 크기 변경:** 머리글이나 바닥글을 드래그하고 모서리 손잡이로 크기를 변경합니다.
 - **확인:** 계정 행이나 세션 타일을 선택합니다. 게이지에 마우스를 올리면 정확한 초기화 시간을 볼 수 있습니다.
 - **사용량 조회.** 상단의 ⟳를 누르면 전체 공급자를, 공급자 이름 옆의 ⟳를 누르면 해당 공급자를 새로고침합니다.
-- **5분 자동 갱신.** Codex, Claude, Antigravity 옆의 **자동 꺼짐**을 눌러 필요한 공급자만 **자동 5분**으로 설정하세요. 계정별로 마지막 성공 시각이 표시됩니다. Antigravity를 조회하려면 로그인한 앱이나 CLI를 실행해 두세요.
+- **5분 자동 갱신.** Codex, Claude, Antigravity 옆의 **자동 꺼짐**을 눌러 필요한 공급자만 **자동 5분**으로 설정하세요. 계정별로 마지막 성공 시각이 표시됩니다. Windows에서는 Antigravity 앱을 켜 두면 자동으로 조회합니다. 앱을 닫은 상태에서는 ⟳를 눌러 로그인한 독립 CLI에서 사용량을 조회하세요.
 - **계정 추가.** Codex 또는 Claude 개인·팀 프로필을 등록한 뒤 ZIP에 동봉된 PowerShell 스크립트로 로그인하고 해당 공급자를 새로고침합니다. [Windows 프로필 설정](docs/i18n/ko/docs/GUIDE.md#windows-personal-and-team-profiles)
 - **Windows에서 다시 연결하기.** 인증이 만료된 행에서는 **다시 로그인**을, 격리된 프로필에 다른 계정이나 조직이 연결된 경우에는 **이 계정으로 로그인**을 누르세요. qhud는 이메일과 작업공간을 확인한 뒤 연결을 갱신하고 사용량을 조회합니다.
 - **미리 보기:** 트레이의 *Pin above windows*(창 위에 고정)를 사용합니다.
@@ -150,7 +150,7 @@ qhud --peek
 
 백분율은 **계정과 기간**에 속합니다. Spark 5H/7D를 포함한 모델별 한도는 공급자가 해당 로그인에 대해 반환하는 경우에만 나타납니다. 없는 한도를 임의의 0으로 채우지 않으며, 한 계정의 저장된 사용량을 다른 계정의 이름 아래 재사용하지 않습니다.
 
-저장된 값에는 경과 시간이 표시됩니다. 초기화까지 남은 시간은 카운트다운이며, 게이지에 마우스를 올리면 정확한 날짜와 시간을 볼 수 있습니다. 로컬 관찰은 공급자 API를 요청하지 않습니다. Claude 사용량 조회는 설치된 Claude Code CLI가 처리합니다. Codex는 작업공간 조회에 기존 액세스 토큰을 사용할 수 있습니다. 토큰 갱신은 공급자 CLI가 관리합니다. Windows에서 Antigravity는 실행 중인 앱이나 CLI의 로컬 서비스를 통해 사용량을 제공합니다.
+저장된 값에는 경과 시간이 표시됩니다. 초기화까지 남은 시간은 카운트다운이며, 게이지에 마우스를 올리면 정확한 날짜와 시간을 볼 수 있습니다. 로컬 관찰은 공급자 API를 요청하지 않습니다. Claude 사용량 조회는 설치된 Claude Code CLI가 처리합니다. Codex는 작업공간 조회에 기존 액세스 토큰을 사용할 수 있습니다. 토큰 갱신은 공급자 CLI가 관리합니다. Antigravity 독립 CLI 1.5.22 이상은 데스크톱 앱을 열지 않고 저장된 Google 로그인으로 사용량을 조회합니다. CLI는 이메일을 반환하지 않으므로 **수동 조회 · 이메일 미확인**에 최신 사용량을 한 번 표시합니다. **이전 계정 확인 기록**을 펼치면 이메일이 확인된 계정의 이전 사용량을 볼 수 있습니다.
 
 초기화권은 수동으로 한도를 초기화할 수 있는 횟수입니다. 조회 응답에 수량이 없으면 Claude 사용량 페이지에서 마지막으로 확인해 기록한 값과 확인 시각을 볼 수 있습니다. 배지를 펼치면 종류별 개수와 만료 시각이 표시됩니다. 만료된 초기화권은 합계에서 빠집니다. 사용량 막대 옆의 카운트다운은 해당 한도가 자동으로 초기화될 때까지 남은 시간입니다.
 

@@ -41,6 +41,28 @@ pub struct FetchedStore {
     /// Last confirmed usage for other Antigravity accounts seen on this device.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agy_previous: Vec<CachedUsage>,
+    /// The standalone CLI reports the current login's limits without its email.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agy_cli_unattributed: Option<CachedUsage>,
+}
+
+impl FetchedStore {
+    fn accepts_unattributed_cli(&self, usage: &CachedUsage) -> bool {
+        usage.account_id.is_none()
+            && usage.org_id.is_none()
+            && usage.fetched_at_ms > 0
+            && (usage.five_hour.is_some() || usage.seven_day.is_some() || !usage.scoped.is_empty())
+            && !self.agy.iter().chain(&self.agy_previous).any(|row| {
+                row.account_id.as_deref().is_some_and(|id| !id.is_empty())
+                    && row.fetched_at_ms >= usage.fetched_at_ms
+            })
+    }
+
+    pub fn visible_agy_cli(&self) -> Option<&CachedUsage> {
+        self.agy_cli_unattributed
+            .as_ref()
+            .filter(|usage| self.accepts_unattributed_cli(usage))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -137,6 +159,20 @@ pub fn record_agy(rows: &[CachedUsage]) {
     });
 }
 
+pub fn record_agy_cli_unattributed(usage: &CachedUsage) {
+    record(|store| merge_agy_cli_unattributed(store, usage));
+}
+
+fn merge_agy_cli_unattributed(store: &mut FetchedStore, usage: &CachedUsage) {
+    if store.accepts_unattributed_cli(usage)
+        && store
+            .visible_agy_cli()
+            .is_none_or(|old| old.fetched_at_ms <= usage.fetched_at_ms)
+    {
+        store.agy_cli_unattributed = Some(usage.clone());
+    }
+}
+
 fn merge_agy(store: &mut FetchedStore, usage: &CachedUsage) {
     let Some(owner) = usage.account_id.as_deref().filter(|id| !id.is_empty()) else {
         return;
@@ -154,6 +190,13 @@ fn merge_agy(store: &mut FetchedStore, usage: &CachedUsage) {
         .max();
     if latest.is_some_and(|at| at > usage.fetched_at_ms) {
         return;
+    }
+    if store
+        .agy_cli_unattributed
+        .as_ref()
+        .is_some_and(|cli| cli.fetched_at_ms <= usage.fetched_at_ms)
+    {
+        store.agy_cli_unattributed = None;
     }
     store.agy_previous.retain(|row| {
         row.account_id
@@ -257,6 +300,7 @@ mod tests {
             claude_extras: std::collections::BTreeMap::new(),
             agy: None,
             agy_previous: Vec::new(),
+            agy_cli_unattributed: None,
         }
     }
 
@@ -282,6 +326,47 @@ mod tests {
         let previous_store = store.clone();
         merge_agy(&mut store, &first);
         assert_eq!(store, previous_store);
+    }
+
+    #[test]
+    fn unidentified_cli_reading_is_separate_and_only_visible_until_a_newer_verified_read() {
+        let mut store = sample();
+        let mut named = store.claude.clone().unwrap();
+        named.account_id = Some("owner@example.test".into());
+        let mut cli = named.clone();
+        cli.account_id = None;
+        cli.fetched_at_ms += 10;
+        cli.plan_name = Some("Google AI Pro".into());
+        merge_agy(&mut store, &named);
+        merge_agy_cli_unattributed(&mut store, &cli);
+        let serialized = serde_json::to_string(&store).unwrap();
+        assert_eq!(parse(&serialized).visible_agy_cli(), Some(&cli));
+        assert_eq!(store.agy, Some(named.clone()));
+        assert!(store.agy_previous.is_empty());
+
+        let mut older = cli.clone();
+        older.fetched_at_ms -= 1;
+        merge_agy_cli_unattributed(&mut store, &older);
+        merge_agy(&mut store, &cli);
+        assert_eq!(store.visible_agy_cli(), Some(&cli));
+        let mut invalid = cli.clone();
+        invalid.fetched_at_ms += 1;
+        invalid.org_id = Some("unconfirmed".into());
+        merge_agy_cli_unattributed(&mut store, &invalid);
+        invalid.org_id = None;
+        invalid.five_hour = None;
+        merge_agy_cli_unattributed(&mut store, &invalid);
+        assert_eq!(store.visible_agy_cli(), Some(&cli));
+
+        named.fetched_at_ms = cli.fetched_at_ms;
+        merge_agy(&mut store, &named);
+        assert!(store.agy_cli_unattributed.is_none());
+        merge_agy_cli_unattributed(&mut store, &older);
+        merge_agy_cli_unattributed(&mut store, &named);
+        assert!(store.agy_cli_unattributed.is_none());
+        // Invalid or superseded data in a manually restored store is hidden as well.
+        store.agy_cli_unattributed = Some(cli);
+        assert!(store.visible_agy_cli().is_none());
     }
 
     #[test]

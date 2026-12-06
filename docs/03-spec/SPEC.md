@@ -6,7 +6,7 @@
 
 # SPEC — qhud
 
-> Status: living (updated through v0.8.5) · Date: 2026-12-06 · Owner:
+> Status: living (updated through v0.8.6) · Date: 2026-12-06 · Owner:
 > chquandogong
 > What qhud must do. ARCHITECTURE says how it is built, DECISION_LOG says why.
 > Existing requirement numbers remain stable; later releases append new rows.
@@ -94,7 +94,7 @@ pane-fed gauges always belong to the default account's row.
 | FR-19 | Claude usage-credit spend renders on the account line as minor-unit money with the provider's own severity, and is hidden for plans without it                          | done (v0.5.0)        |
 | FR-20 | Fetched usage results persist across restarts and render with their true origin and age; live pane data always wins                                                  | done (v0.5.0)        |
 | FR-21 | One control refreshes every provider concurrently and mirrors the union of their states; per-provider controls remain; `--refresh-all` relays from a shortcut           | done (v0.5.0)        |
-| FR-23 | Manual and opt-in five-minute Antigravity checks use a running local CLI listener or verified Windows app daemon. Saved readings retain the account returned by the native app. | done (v0.5.0, v0.8.0) |
+| FR-23 | On Windows, scheduled Antigravity checks use the running desktop app. With the app closed, an explicit refresh can read quota through the standalone CLI. Display a newer CLI reading without an email once at provider level, with earlier verified readings in collapsed history. | implemented |
 | FR-24 | Codex asks `codex app-server` for each configured login first, then checks saved credentials for additional workspaces or missing results. A cross-workspace response must identify the requested workspace. | done (v0.5.0, v0.8.0, D-016) |
 | FR-33 | Provider refreshes running at the same time preserve each other's saved results                                                                                         | done (v0.6.0)        |
 | FR-41 | Report local readiness, usage request outcomes and known authentication expiry. A configured personal or team connection stays visible without usage until its identity matches. | done (v0.8.0) |
@@ -123,7 +123,7 @@ loop reads local files and the multiplexer, makes no provider API requests,
 and selects local identity fields, including the Codex ID-token email for
 display, without sending credentials to a provider. Its only other work is a
 window-geometry checkpoint every ~30 s
-and, on Linux, a pixel sample every ~28 s. Provider requests are made on manual refresh or reconnect. Each enabled provider checks signed-in accounts about every five minutes while qhud runs. Antigravity checks the account its running local service identifies. The installed Claude Code CLI owns the usage request and authentication. Codex can use its saved access token for additional workspace queries. Native Antigravity uses the registered daemon’s local CSRF token on a verified loopback connection.
+and, on Linux, a pixel sample every ~28 s. Provider requests are made on manual refresh or reconnect. Each enabled provider checks signed-in accounts about every five minutes while qhud runs. Windows Antigravity checks the account its running desktop service identifies. With the desktop closed, the standalone CLI runs on explicit refresh and saves an email-unavailable reading separately. The installed Claude Code CLI owns the usage request and authentication. Codex can use its saved access token for additional workspace queries. Native Antigravity uses the registered daemon’s local CSRF token on a verified loopback connection.
 
 **Selecting is not fetching.** Since v0.5.1 no selection, expansion or row
 click performs network work. The refresh controls, relay flags and enabled per-provider schedulers share the provider request commands.

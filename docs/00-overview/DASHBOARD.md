@@ -6,7 +6,7 @@
 
 # DASHBOARD — qhud
 
-> Status: v0.8.5 · Updated: 2026-12-06 · Owner: chquandogong
+> Status: v0.8.6 · Updated: 2026-12-06 · Owner: chquandogong
 > Public project snapshot. Git history, tagged releases, and workflow runs are
 > the authoritative records; dated observations below keep their original scope.
 
@@ -14,7 +14,7 @@
 
 | Item | Value |
 | --- | --- |
-| Current release | [v0.8.5](https://github.com/chquandogong/qhud/releases/tag/v0.8.5) · Five-minute usage checks, account-specific timestamps and provider-managed session renewal. |
+| Current release | [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6) · Manual Antigravity checks with the Windows app closed and a single current reading above verified account history. |
 | Windows auto-refresh verification | **2026-12-06, local pre-release builds.** With automatic refresh enabled, two consecutive checks updated the displayed confirmation times for Codex personal and team workspaces, paid Claude personal and team profiles, and the current Antigravity account. A Claude Free profile continued to show usage unavailable. |
 | Release contents | The Windows ZIP includes the PowerShell helper for connecting additional profiles. The release also provides a Linux archive and a CycloneDX SBOM. |
 | Account reconnection on Windows | **2026-11-25, local pre-release build.** Repaired a Claude team profile that was signed in under the wrong email. The widget verified the registered member and organization and displayed fresh five-hour and weekly usage. PowerShell tests covered wrong-account, wrong-workspace and cancelled sign-ins for Codex and Claude. |

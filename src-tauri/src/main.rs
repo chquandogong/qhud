@@ -2,6 +2,8 @@
 
 mod about;
 mod accounts;
+mod agy_cli;
+mod agy_tier;
 mod agy_usage;
 mod claude_usage;
 mod codex_usage;
@@ -303,15 +305,14 @@ async fn fetch_claude_usage() -> Result<Vec<claude_usage::AccountFetch>, String>
     out.map(|batch| batch.rows)
 }
 
-/// agy quota via the CLI's own loopback Connect RPC — no token, and
-/// nothing leaves the machine (the agy process owns its auth). Only
-/// answers while agy runs; the fetched store keeps the last read for
-/// when it does not.
+/// Read the signed-in Antigravity service or the installed first-party CLI.
 #[tauri::command]
-async fn fetch_agy_usage() -> Result<crate::usage_cache::CachedUsage, String> {
+async fn fetch_agy_usage(
+    automatic: Option<bool>,
+) -> Result<crate::usage_cache::CachedUsage, String> {
     eprintln!("qhud ui: agy-usage-refresh requested");
     provider_health::begin_refresh("agy", view::now_ms());
-    let out = read_agy_usage().await;
+    let out = read_agy_usage(automatic.unwrap_or(false)).await;
     provider_health::finish_refresh(
         "agy",
         view::now_ms(),
@@ -326,15 +327,19 @@ async fn fetch_agy_usage() -> Result<crate::usage_cache::CachedUsage, String> {
     out
 }
 
-async fn read_agy_usage() -> Result<crate::usage_cache::CachedUsage, String> {
-    let rows = agy_usage::fetch().await?;
-    let first = rows
-        .first()
-        .ok_or("Antigravity returned no confirmed account usage")?;
-    // Preserve the single-reading command response. The widget receives all
-    // verified accounts (and their own timestamps) on its next native report.
-    fetched_store::record_agy(&rows);
-    Ok(first.clone())
+async fn read_agy_usage(automatic: bool) -> Result<crate::usage_cache::CachedUsage, String> {
+    match agy_usage::fetch(automatic).await? {
+        agy_usage::Readings::Accounts(rows) => {
+            fetched_store::record_agy(&rows);
+            rows.into_iter()
+                .next()
+                .ok_or_else(|| "Antigravity returned no confirmed account usage".to_string())
+        }
+        agy_usage::Readings::UnattributedCli(usage) => {
+            fetched_store::record_agy_cli_unattributed(&usage);
+            Ok(*usage)
+        }
+    }
 }
 
 /// Re-exec the widget in place (frame-freeze heal, last rung — see
@@ -488,7 +493,7 @@ fn main() {
             runtime.block_on(async {
                 let codex = tokio::spawn(fetch_codex_workspaces());
                 let claude = tokio::spawn(fetch_claude_usage());
-                let agy = tokio::spawn(fetch_agy_usage());
+                let agy = tokio::spawn(fetch_agy_usage(Some(false)));
                 let _ = codex.await;
                 let _ = claude.await;
                 let _ = agy.await;
@@ -558,7 +563,7 @@ fn main() {
                 return;
             }
         };
-        match rt.block_on(read_agy_usage()) {
+        match rt.block_on(read_agy_usage(false)) {
             Ok(u) => {
                 println!("{}", serde_json::to_string_pretty(&u).unwrap_or_default());
             }

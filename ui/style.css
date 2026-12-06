@@ -999,6 +999,23 @@ body {
 .q-row .q-prov:empty {
   display: none;
 }
+.q-row[data-origin="cli-unattributed"] > .q-prov {
+  width: auto;
+  color: var(--tx);
+  font: 600 10px var(--sans);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.q-agy-history > summary {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--tx-mut);
+  font: 10px var(--sans);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.q-agy-history > summary:focus-visible { outline: 1px solid var(--accent); }
+.q-agy-history[open] > :not(summary) { margin-top: 5px; }
 .q-account-group {
   display: grid;
   gap: 4px;

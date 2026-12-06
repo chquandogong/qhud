@@ -12,7 +12,7 @@
 
 qhud의 전체 문서를 최초 설치부터 아키텍처, 결정, 릴리스 이력까지 세 언어 모두로 제공합니다.
 
-v0.8.5에서는 Codex·Claude·Antigravity 사용량을 5분마다 자동으로 확인할 수 있습니다. 각 계정에는 마지막 성공 시각이 표시됩니다. Codex와 Claude Code는 자체 CLI에서 갱신 가능한 로그인을 연장합니다. [v0.8.5 릴리스 노트](05-ops/releases/v0.8.5.md)
+v0.8.6에서는 Windows에서 Antigravity 앱을 닫아도 ⟳를 눌러 한도를 확인할 수 있습니다. 수동 조회값과 확인 시각을 한 번 표시하며, 이전에 이메일을 확인한 계정의 사용량은 기록을 펼쳐 볼 수 있습니다. [v0.8.6 릴리스 노트](05-ops/releases/v0.8.6.md)
 
 <!-- qhud:anchor -->
 <a id="start-using-qhud"></a>
@@ -74,6 +74,7 @@ v0.8.5에서는 Codex·Claude·Antigravity 사용량을 5분마다 자동으로 
 | [v0.8.2 릴리스 노트](05-ops/releases/v0.8.2.md) | 월 정가 칩과 팀 요금제의 공식 좌석 가격 범위. |
 | [v0.8.3 릴리스 노트](05-ops/releases/v0.8.3.md) | 월 기준 단일 가격, 결제 주기 표기, Google AI Pro 한국 정가. |
 | [v0.8.4 릴리스 노트](05-ops/releases/v0.8.4.md) | Windows에서 선택한 계정·작업공간으로 다시 로그인하는 방법과 Claude 초기화권 확인 기록. |
+| [v0.8.6 릴리스 노트](05-ops/releases/v0.8.6.md) | Windows에서 Antigravity 앱을 닫은 뒤 수동 조회하며, 최신 사용량과 이전 계정 확인 기록을 구분해 표시합니다. |
 | [v0.8.5 릴리스 노트](05-ops/releases/v0.8.5.md) | 5분 자동 갱신, 계정별 마지막 성공 시각, 공급자 CLI를 통한 인증 갱신. |
 
 <!-- qhud:anchor -->

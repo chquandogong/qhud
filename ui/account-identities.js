@@ -73,6 +73,36 @@
     return usage;
   }
 
+  // The public CLI's quota reply has no email. Show a completed refresh
+  // immediately, without attaching it to any account or waiting for the next report.
+  function withAntigravityCliReading(quotas, usage) {
+    const at = usage?.fetched_at_ms;
+    if (!Number.isSafeInteger(at) || at <= 0) return quotas;
+    const cliRow = (q) => q.provider === "agy" && q.origin === "cli-unattributed";
+    if (text(usage.account_id)) {
+      return quotas.filter((q) => !cliRow(q) || q.cache_fetched_at_ms > at);
+    }
+    if (usage.account_id != null || usage.org_id != null ||
+        (!usage.five_hour && !usage.seven_day && !usage.scoped?.length)) return quotas;
+    if (quotas.some((q) => q.provider === "agy" && q.cache_fetched_at_ms >= at &&
+        (cliRow(q) || text(q.account?.account_id) || text(q.account?.email)))) return quotas;
+    return [...quotas.filter((q) => !cliRow(q)), {
+      provider: "agy", origin: "cli-unattributed", cache_fetched_at_ms: at,
+      plan_name: usage.plan_name, h5: usage.five_hour, d7: usage.seven_day, scoped: usage.scoped || [],
+    }];
+  }
+
+  // These account-owned readings stay intact and can be expanded beneath
+  // the newer provider-level CLI result. Pane data and setup rows stay live.
+  function antigravityHistory(quotas) {
+    const manual = quotas.find((q) => q.provider === "agy" && q.origin === "cli-unattributed");
+    if (!manual || !Number.isSafeInteger(manual.cache_fetched_at_ms)) return new Set();
+    return new Set(quotas.filter((q) => q.provider === "agy" &&
+      (q.origin === "fetched" || q.origin === "saved-account") &&
+      (text(q.account?.email) || text(q.account?.account_id)) &&
+      q.cache_fetched_at_ms > 0 && q.cache_fetched_at_ms < manual.cache_fetched_at_ms));
+  }
+
   function connectionsForAccount(profiles, provider, account) {
     const id = text(account?.account_id);
     const login = email(account?.email);
@@ -215,5 +245,5 @@
     return org;
   }
 
-  return { email, workspaceKey, accountKey, distinctWorkspaces, activeWorkspace, claudeUsageForAccount, antigravityUsageForAccount, connectionsForAccount, seatAnnotationForProfile, seatAnnotationForAccount, billingForAccount, codexSource, accountScope, groupAccountRows, organizationLabel };
+  return { email, workspaceKey, accountKey, distinctWorkspaces, activeWorkspace, claudeUsageForAccount, antigravityUsageForAccount, withAntigravityCliReading, antigravityHistory, connectionsForAccount, seatAnnotationForProfile, seatAnnotationForAccount, billingForAccount, codexSource, accountScope, groupAccountRows, organizationLabel };
 });

@@ -23,20 +23,20 @@ qhud 설치, 기존 CLI 계정 연결, 저장된 스냅샷과 현재 응답을 �
 | Windows x64 | ZIP을 풀고 추출된 디렉터리 안의 `qhud.exe`를 실행합니다. | Microsoft Edge WebView2 Runtime. [Windows 설정](05-ops/WINDOWS.md)을 참조하세요. |
 | Linux x86_64 | tarball을 풀고 버전 디렉터리 안의 바이너리를 설치합니다. | GTK/WebKitGTK. 기준 시스템은 Ubuntu 24.04입니다. [Linux 운영](05-ops/RUNBOOK.md)을 참조하세요. |
 
-Linux v0.8.5에서 두 파일을 모두 다운로드한 뒤 실행합니다.
+Linux v0.8.6에서 두 파일을 모두 다운로드한 뒤 실행합니다.
 
 ```sh
-sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 Windows 다운로드는 표시된 해시를 `.sha256` 파일과 비교합니다.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.5-windows-x86_64.zip
-Get-Content .\qhud-v0.8.5-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.6-windows-x86_64.zip
+Get-Content .\qhud-v0.8.6-windows-x86_64.zip.sha256
 ```
 
 현재 release workflow로 게시한 아카이브에는 GitHub 빌드 출처 증명도 있습니다. GitHub CLI를 설치하고 실제 다운로드한 파일명으로 바꿔 `.sha256` 제공 파일이 아닌 아카이브 자체를 검증합니다.
@@ -58,7 +58,7 @@ sha256sum -c qhud-vX.Y.Z-sbom.cdx.json.sha256
 gh attestation verify ./qhud-vX.Y.Z-sbom.cdx.json --repo chquandogong/qhud
 ```
 
-Codex와 Claude Code는 각 공급자의 CLI로 로그인합니다. Windows에서 Antigravity는 로그인한 앱을 열거나 `agy` CLI를 실행해 둡니다. qhud를 열고 공급자 이름 옆의 ⟳를 눌러 사용량을 조회하세요. 포터블 패키지는 바로가기나 자동 시작을 등록하지 않습니다.
+Codex와 Claude Code는 각 공급자의 CLI로 로그인합니다. Windows에서 Antigravity를 자동 조회하려면 로그인한 데스크톱 앱을 열어 두세요. 앱을 닫은 상태에서 수동 조회하려면 공식 독립 CLI `agy` 1.5.22 이상을 설치하고 CLI에서 Google에 로그인하세요. qhud를 열고 공급자 이름 옆의 ⟳를 눌러 사용량을 조회하세요. 포터블 패키지는 바로가기나 자동 시작을 등록하지 않습니다.
 
 <!-- qhud:anchor -->
 <a id="read-the-widget"></a>
@@ -290,7 +290,7 @@ try {
 
 이 예시는 로그인 후 셸의 이전 `CODEX_HOME`을 복원합니다. 등록한 디렉터리 문자열에서는 맨 앞의 `~/` 또는 단독 `~`를 확장합니다. JSON 파일 안의 `%ENV%`, `$ENV`, `~\`는 확장하지 않습니다. 절대 경로도 사용할 수 있습니다.
 
-Claude 행은 **계정과 조직**을 구별합니다. 두 디렉터리에 같은 계정과 조직으로 로그인해도 별도의 할당량 풀이 생기지 않습니다. Antigravity는 실행 중인 서비스가 확인한 계정을 갱신합니다. `known` 계정 목록은 qhud가 자동으로 학습하지 않으며 운영자가 관리합니다. 자리표시자를 잊기 처리해도 활성 계정이 숨겨지지는 않습니다.
+Claude 행은 **계정과 조직**을 구별합니다. 두 디렉터리에 같은 계정과 조직으로 로그인해도 별도의 할당량 풀이 생기지 않습니다. Antigravity 데스크톱에서 확인한 사용량은 서비스가 반환한 이메일에 연결합니다. 독립 CLI가 이메일을 제공하지 않으면 최신 조회값을 Antigravity 항목에 한 번 표시합니다. 이메일을 확인한 이전 조회값은 접힌 기록에서 볼 수 있습니다. `known` 계정 목록은 qhud가 자동으로 학습하지 않으며 운영자가 관리합니다. 자리표시자를 잊기 처리해도 활성 계정이 숨겨지지는 않습니다.
 
 <!-- qhud:anchor -->
 <a id="windows-personal-and-team-profiles"></a>
@@ -366,7 +366,7 @@ Codex 팀 프로필에는 작업공간의 관리자 Members 페이지에서 별�
 
 Codex, Claude, Antigravity 옆의 **자동 꺼짐**을 눌러 이 기기에서 원하는 공급자만 **자동 5분**으로 설정하세요. qhud가 실행 중이면 공급자마다 기존 로그인으로 약 5분마다 사용량을 확인합니다. ⟳를 누르면 해당 공급자의 다음 조회는 수동 조회 시점부터 계산합니다. 조회에 실패한 계정은 마지막 성공값과 확인 시각을 유지합니다. 반복해서 실패하면 최대 1시간까지 재시도 간격을 늘립니다.
 
-Claude는 계정과 조직에 맞는 Claude Code 프로필을 사용합니다. 로그인 세션의 유효기간은 Claude Code가 관리하며, 다시 인증해야 할 때는 해당 계정 행의 로그인 버튼을 사용하세요. Antigravity는 실행 중인 앱이나 CLI가 알려 주는 계정을 조회합니다. 앱을 닫으면 기존 확인 시각을 유지하고, 로컬 서비스가 다시 실행되면 자동 조회를 재개합니다.
+Claude는 계정과 조직에 맞는 Claude Code 프로필을 사용합니다. 로그인 세션의 유효기간은 Claude Code가 관리하며, 다시 인증해야 할 때는 해당 계정 행의 로그인 버튼을 사용하세요. Windows에서 Antigravity 앱을 닫으면 5분 자동 조회가 멈추고, 앱의 사용량 서비스가 다시 실행되면 재개됩니다. 앱을 닫은 동안에는 ⟳를 눌러 공식 CLI로 수동 조회하세요.
 
 사용량이 없어도 Codex, Claude, Antigravity가 표시됩니다. **조회 준비**는 로컬
 연결 조건을 찾았다는 뜻이고, **조회 성공**은 사용량 요청에 응답을 받았다는 뜻입니다.
@@ -386,14 +386,11 @@ Codex는 활성 계정에 설치된 CLI의 `app-server`를 사용하며 Windows�
 
 Codex가 선택한 작업공간의 최신 사용량을 반환해도 로컬 인증 파일에는 이전 만료 시각이 남을 수 있습니다. 이때 위젯에는 새 사용량과 로컬 인증 만료가 함께 표시되며, 브라우저 로그인 없이 조회가 끝납니다.
 
-Antigravity는 기존 `agy` 리스너와 실행 중인 Windows 네이티브 앱의 로컬 데몬
-등록을 지원합니다. 프로세스와 루프백 포트를 검증하고 앱이 반환한 계정에 사용량을
-연결합니다. 이 로컬 인터페이스는 Antigravity 버전에 따라 달라질 수 있습니다.
-저장된 결과와 현재 CLI 식별 정보가 일치하지 않으면 **마지막 조회 계정**으로
-표시하며 현재 앱 로그인이라고 단정하지 않습니다. 로컬 서비스가 없으면 Antigravity를
-실행하거나 열고 다시 조회하세요.
+**Antigravity 앱을 닫은 상태에서 조회하기.** 위젯의 Antigravity ⟳를 누르거나 `qhud --agy-usage`를 실행하세요. qhud는 CLI에 저장된 Google 로그인으로 `agy usage --json`을 실행합니다. 이 명령은 모델에 메시지를 보내지 않고 구독 한도를 조회합니다. 인증이 필요한 경우 `agy`에서 Google에 로그인한 뒤 다시 조회하세요. 앱을 닫은 동안에는 직접 요청할 때만 독립 CLI를 실행합니다. [Google의 개인 구독 한도 조회 안내](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602)
 
-Antigravity 플랜 배지는 조회한 계정의 네이티브 `userTier.name`을 사용합니다.
+**수동 조회 · 이메일 미확인**에는 최신 CLI 사용량과 확인 시각, CLI가 확인한 요금제가 한 번 표시됩니다. 이 조회값은 계정을 추가하지 않습니다. **이전 계정 확인 기록**을 펼치면 앞서 이메일을 확인한 계정의 사용량과 원래 확인 시각을 볼 수 있습니다. Windows 데스크톱 서비스가 더 최신 사용량과 이메일을 확인하면 해당 계정의 현재 사용량을 다시 표시합니다.
+
+데스크톱에서 확인한 Antigravity 계정의 플랜 배지는 해당 계정의 `userTier.name`을 사용합니다.
 예를 들어 **Google AI Pro**를 해당 계정의 사용량 스냅샷과 함께 저장합니다.
 업그레이드 안내나 할당량 형태를 현재 플랜으로 간주하지 않습니다. 새 응답에 플랜
 이름이 없으면 이전 배지를 지우며, 명시적 계정 `plans` 재정의는 계속 우선합니다.
@@ -413,7 +410,7 @@ Windows 소스 빌드에서 `scripts/Build-Windows.ps1 -DependenciesRoot <path>`
 | --- | --- | --- |
 | Claude | 가능한 경우 로컬 식별 정보, 상태줄, 사용량 캐시. | 설치된 `claude` CLI의 `get_usage`로 각 계정·조직의 사용량을 확인합니다. 모델에 프롬프트를 보내지 않습니다. |
 | Codex | 로컬 식별 정보와 지원하는 창 분할 상태줄 데이터. | 활성 계정은 `codex app-server`, 대체 경로와 저장된 인증은 사용량/계정 엔드포인트. |
-| Antigravity | 가능한 경우 로컬 계정, 네이티브 데몬 준비 상태와 창 분할 정보. | 검증된 Windows 네이티브 데몬 또는 실행 중인 `agy` 프로세스의 루프백 RPC. |
+| Antigravity | 가능한 경우 로컬 계정, 네이티브 데몬 준비 상태와 창 분할 정보. | 실행 중인 Windows 앱의 검증된 데몬 또는 CLI 리스너. 앱을 닫으면 수동 조회 시 독립 CLI의 `agy usage --json`을 사용할 수 있습니다. |
 
 로컬 관찰은 2초마다 실행되며 공급자 API를 요청하지 않습니다. 자격 증명도 들어 있는 파일에서 식별 필드를 읽을 수 있습니다. Claude 사용량 요청은 Claude Code가 처리합니다. Codex는 작업공간 조회에 기존 액세스 토큰을 사용할 수 있습니다. 공급자 CLI가 인증과 토큰 갱신을 관리하며, 5분 설정은 qhud의 사용량 조회 주기를 정합니다.
 

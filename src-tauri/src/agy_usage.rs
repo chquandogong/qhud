@@ -1,4 +1,4 @@
-//! Antigravity quota on explicit refresh via its own loopback Connect RPC.
+//! Antigravity quota from a running service or the installed official CLI.
 //!
 //! A running `agy` binds loopback listeners; the plaintext one answers
 //! `POST /exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`
@@ -8,7 +8,8 @@
 //!
 //! Without this, agy numbers exist only while an agy pane happens to be
 //! running (statusline sidefile). With it, ⟳ works whenever agy runs
-//! anywhere; when agy is closed the last stored reading renders, dated.
+//! anywhere. With both apps closed, the standalone CLI can read quota using
+//! Google's saved sign-in. Its quota output omits the account email.
 //!
 //! Linux discovers agy's listening loopback sockets through `/proc`.
 //! Windows also supports the native Antigravity app. Its daemon registration
@@ -105,31 +106,45 @@ fn windows_runtimes(registrations: &[DesktopRegistration]) -> (bool, bool) {
     (desktop, cli)
 }
 
-/// Passive local prerequisite check. It never calls the language server, and
-/// a running process does not establish a valid Google login or fresh quota.
+/// Only inspect process and executable metadata during the local report.
+/// Neither an installed CLI nor a running daemon proves a signed-in account.
 pub fn local_health(now_ms: u64) -> crate::provider_health::ProviderHealth {
-    use crate::provider_health::{HealthState, ProviderHealth};
+    use crate::provider_health::ProviderHealth;
+    use std::time::{Duration, Instant};
+    static CACHED: std::sync::Mutex<Option<(Instant, ProviderHealth)>> =
+        std::sync::Mutex::new(None);
+    let mut cached = CACHED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((when, health)) = &*cached
+        && when.elapsed() < Duration::from_secs(15)
+    {
+        return ProviderHealth {
+            checked_at_ms: now_ms,
+            ..health.clone()
+        };
+    }
     #[cfg(windows)]
-    let (desktop_running, cli_running) = {
-        // Process metadata is independent of the two-second usage poll.
-        static CACHED: std::sync::Mutex<Option<(std::time::Instant, (bool, bool))>> =
-            std::sync::Mutex::new(None);
-        let mut cached = CACHED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((when, running)) = *cached
-            && when.elapsed() < std::time::Duration::from_secs(15)
-        {
-            running
-        } else {
-            let running = windows_runtimes(&desktop_registrations());
-            *cached = Some((std::time::Instant::now(), running));
-            running
-        }
-    };
+    let (desktop_running, cli_running) = windows_runtimes(&desktop_registrations());
     #[cfg(target_os = "linux")]
     let (desktop_running, cli_running) = (false, !agy_pids().is_empty());
     #[cfg(not(any(windows, target_os = "linux")))]
     let (desktop_running, cli_running) = (false, false);
-    let running = desktop_running || cli_running;
+    let health = source_health(
+        now_ms,
+        desktop_running,
+        cli_running,
+        crate::agy_cli::executable().is_some(),
+    );
+    *cached = Some((Instant::now(), health.clone()));
+    health
+}
+
+fn source_health(
+    now_ms: u64,
+    desktop_running: bool,
+    cli_running: bool,
+    cli_installed: bool,
+) -> crate::provider_health::ProviderHealth {
+    use crate::provider_health::{HealthState, ProviderHealth};
     let mut health = ProviderHealth::new(
         "agy",
         if desktop_running {
@@ -139,23 +154,23 @@ pub fn local_health(now_ms: u64) -> crate::provider_health::ProviderHealth {
         },
         now_ms,
     );
-    health.state = if running {
-        HealthState::Ready
+    health.cli_available = cli_installed || cli_running;
+    health.manual_refresh_only = !desktop_running && (cfg!(windows) || !cli_running);
+    if desktop_running || cli_running {
+        health.state = HealthState::Ready;
+        health.code = "runtime_found";
+        health.message = "Antigravity is running; refresh to verify sign-in and read quota.";
+    } else if cli_installed {
+        health.state = HealthState::Ready;
+        health.code = "agy_cli_installed";
+        health.message =
+            "The installed Antigravity CLI can check quota while the desktop app is closed.";
     } else {
-        HealthState::NotRunning
-    };
-    health.code = if running {
-        "runtime_found"
-    } else {
-        "runtime_not_running"
-    };
-    health.message = if running {
-        "Antigravity is running; refresh to verify sign-in and read quota."
-    } else {
-        "No running Antigravity quota service was found."
-    };
-    health.action = Some("open_antigravity");
-    health.cli_available = cli_running;
+        health.state = HealthState::NotRunning;
+        health.code = "runtime_not_running";
+        health.message = "No standalone Antigravity CLI or running quota service was found.";
+        health.action = Some("open_antigravity");
+    }
     health
 }
 
@@ -559,29 +574,52 @@ pub async fn discover_ports() -> Result<Vec<u16>, String> {
     Err("agy port discovery is supported on Windows and Linux only".into())
 }
 
-/// A deadline covers discovery and all listeners; a slower sibling cannot
-/// erase an account already verified within the same round.
-pub async fn fetch() -> Result<Vec<CachedUsage>, String> {
-    let mut rows = Vec::new();
-    let result =
-        tokio::time::timeout(std::time::Duration::from_secs(30), fetch_inner(&mut rows)).await;
-    if !rows.is_empty() {
-        return Ok(rows);
-    }
-    Err(match result {
-        Ok(Err(error)) => error,
-        Ok(Ok(())) => "Antigravity returned no confirmed account usage".to_string(),
-        Err(_) => "Antigravity usage refresh timed out".to_string(),
-    })
+pub enum Readings {
+    Accounts(Vec<CachedUsage>),
+    UnattributedCli(Box<CachedUsage>),
 }
 
-async fn fetch_inner(rows: &mut Vec<CachedUsage>) -> Result<(), String> {
+/// A deadline covers discovery and all listeners; a slower sibling cannot
+/// erase an account already verified within the same round.
+pub async fn fetch(automatic: bool) -> Result<Readings, String> {
+    let mut rows = Vec::new();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        fetch_inner(&mut rows, automatic),
+    )
+    .await;
+    if !rows.is_empty() {
+        return Ok(Readings::Accounts(rows));
+    }
+    match result {
+        Ok(Ok(Some(binary))) => read_standalone(&binary)
+            .await
+            .map(|usage| Readings::UnattributedCli(Box::new(usage))),
+        Ok(Err(error)) => Err(error),
+        Ok(Ok(None)) => Err("Antigravity returned no confirmed account usage".into()),
+        Err(_) => Err("Antigravity usage refresh timed out".into()),
+    }
+}
+
+async fn fetch_inner(
+    rows: &mut Vec<CachedUsage>,
+    automatic: bool,
+) -> Result<Option<std::path::PathBuf>, String> {
     #[cfg(windows)]
     let mut endpoints = desktop_endpoints().await?;
     #[cfg(not(windows))]
     let mut endpoints = Vec::new();
     // Prefer the native app when it is open. A failure there must not switch
     // silently to a different CLI account.
+    #[cfg(windows)]
+    if endpoints.is_empty() {
+        if automatic {
+            return Err("Antigravity desktop is closed; use manual refresh".into());
+        }
+        if let Some(binary) = crate::agy_cli::executable() {
+            return Ok(Some(binary));
+        }
+    }
     if endpoints.is_empty() {
         endpoints.extend(discover_ports().await?.into_iter().map(|port| Endpoint {
             port,
@@ -589,8 +627,12 @@ async fn fetch_inner(rows: &mut Vec<CachedUsage>) -> Result<(), String> {
         }));
     }
     if endpoints.is_empty() {
+        #[cfg(not(windows))]
+        if !automatic && let Some(binary) = crate::agy_cli::executable() {
+            return Ok(Some(binary));
+        }
         return Err(
-            "no verified Antigravity quota listener — open Antigravity or agy and retry".into(),
+            "no running Antigravity service; use manual refresh with the standalone CLI or open Antigravity".into(),
         );
     }
     let client = reqwest::Client::builder()
@@ -617,7 +659,23 @@ async fn fetch_inner(rows: &mut Vec<CachedUsage>) -> Result<(), String> {
             Err(error) => last = error,
         }
     }
-    if rows.is_empty() { Err(last) } else { Ok(()) }
+    if rows.is_empty() { Err(last) } else { Ok(None) }
+}
+
+async fn read_standalone(binary: &std::path::Path) -> Result<CachedUsage, String> {
+    let before = crate::agy_tier::read(binary).await.ok();
+    let mut usage = crate::agy_cli::read_usage(binary).await?;
+    if let Some(before) = before
+        && let Ok(after) = crate::agy_tier::read(binary).await
+    {
+        if before != after {
+            return Err("Antigravity CLI plan changed during refresh; retry".into());
+        }
+        usage.plan_name = Some(after);
+    }
+    // The quota subcommand omits email even when authenticated. A matching
+    // tier is an entitlement, never evidence of a particular account.
+    Ok(usage)
 }
 
 async fn endpoint_usage(
@@ -639,6 +697,35 @@ async fn endpoint_usage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standalone_cli_is_ready_to_check_with_no_running_app_or_listener() {
+        use crate::provider_health::HealthState;
+
+        let closed = source_health(10, false, false, true);
+        assert_eq!(closed.state, HealthState::Ready);
+        assert_eq!(closed.source, "agy-cli");
+        assert_eq!(closed.code, "agy_cli_installed");
+        assert!(closed.cli_available);
+        assert!(closed.manual_refresh_only);
+        assert!(closed.last_success_at_ms.is_none());
+        let desktop = source_health(10, true, false, true);
+        assert_eq!(desktop.source, "antigravity-desktop");
+        assert!(desktop.cli_available);
+        assert!(!desktop.manual_refresh_only);
+        assert_eq!(
+            source_health(10, false, true, true).manual_refresh_only,
+            cfg!(windows)
+        );
+        assert_eq!(
+            source_health(10, false, true, false).state,
+            HealthState::Ready
+        );
+        assert_eq!(
+            source_health(10, false, false, false).state,
+            HealthState::NotRunning
+        );
+    }
 
     #[test]
     fn desktop_registration_requires_a_bounded_local_session() {

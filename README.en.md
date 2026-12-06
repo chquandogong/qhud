@@ -83,15 +83,15 @@ Example data is available only with `--demo`.
 
 ## Install
 
-**Current release: [v0.8.5](https://github.com/chquandogong/qhud/releases/tag/v0.8.5).**
+**Current release: [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6).**
 Both platform build/test jobs gate publication. Each archive has a SHA-256 file.
 
 | Download | Verify |
 | --- | --- |
-| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-windows-x86_64.zip.sha256) |
-| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.5/qhud-v0.8.5-linux-x86_64.tar.gz.sha256) |
+| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip.sha256) |
+| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz.sha256) |
 
-v0.8.5 can refresh Codex, Claude and Antigravity usage every five minutes. Each account shows the time of its last successful reading. Codex and Claude Code renew eligible sessions through their own CLIs. [v0.8.5 release notes](docs/05-ops/releases/v0.8.5.md)
+In v0.8.6, select ⟳ to check Antigravity quota after closing its Windows app. The widget shows one manual reading with its own confirmation time. Expand the history to see earlier readings with verified emails. [v0.8.6 release notes](docs/05-ops/releases/v0.8.6.md)
 
 Archives published by the current release workflow also carry GitHub build
 provenance. With GitHub CLI, substitute the path of the archive you downloaded;
@@ -117,9 +117,9 @@ for prerequisites, source builds, and configuration.
 After downloading the archive and its SHA-256 file into the same directory:
 
 ```sh
-sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
@@ -132,7 +132,7 @@ Runtime dependencies on Ubuntu 24.04 include `libwebkit2gtk-4.1-0`,
 - **Move and resize:** drag the header or footer; use the corner grip to resize.
 - **Inspect:** select an account row or session tile; hover a gauge for its exact reset time.
 - **Refresh usage.** Use ⟳ in the title bar for all providers or the ⟳ beside a single provider.
-- **Five-minute refresh.** Select **Auto off** beside Codex, Claude or Antigravity to enable **Auto 5m** for that provider. Each account shows its last successful reading. To check Antigravity, leave its signed-in app or CLI running.
+- **Five-minute refresh.** Select **Auto off** beside Codex, Claude or Antigravity to enable **Auto 5m** for that provider. Each account shows its last successful reading. On Windows, Antigravity checks automatically while the desktop app is running. With it closed, select ⟳ to query the signed-in standalone CLI.
 - **Connect another account.** Register its Codex or Claude personal/team profile, run the bundled PowerShell helper, then refresh that provider. [Windows profiles](docs/GUIDE.md#windows-personal-and-team-profiles)
 - **Reconnect on Windows.** Select **Sign in again** on an expired account row, or **Sign in to this account** if an isolated profile shows another account or organization. qhud checks the email and workspace before applying the new login and fetching usage.
 - **Peek:** use the tray's *Pin above windows* action.
@@ -156,7 +156,7 @@ account's saved usage is not reused under another account's name.
 
 Saved readings carry their age. A remaining reset time is a countdown;
 hovering a gauge reveals the exact date and time. Local observation does not
-make provider API requests. The installed Claude Code CLI checks its signed-in account. A Codex workspace check may use an existing access token. The provider CLI manages token renewal. On Windows, the running Antigravity app or CLI supplies usage through its local service.
+make provider API requests. The installed Claude Code CLI checks its signed-in account. A Codex workspace check may use an existing access token. The provider CLI manages token renewal. The standalone Antigravity CLI (1.5.22 or later) can check the saved Google login’s quota without opening the desktop app. Its reply omits the email, so qhud shows one current reading under **Manual check · email unverified**. Expand **Previous verified accounts** for earlier email-bound readings.
 
 Reset credits count the manual resets available. When the usage response omits that count, Claude can show a dated observation from its Usage page. Expand the badge to see the types, counts and expiry times. Expired credits drop out of the total. The countdown beside a usage bar shows when that window resets automatically.
 

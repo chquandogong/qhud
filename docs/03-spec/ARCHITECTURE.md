@@ -6,10 +6,10 @@
 
 # ARCHITECTURE — qhud
 
-> Status: living (updated through v0.8.5) · Date: 2026-12-06 · Owner:
+> Status: living (updated through v0.8.6) · Date: 2026-12-06 · Owner:
 > chquandogong
 > Companion to SPEC (what it must do) and DECISION_LOG (why it is built this
-> way). The module map is updated through v0.8.5; dated verification stays in
+> way). The module map is updated through v0.8.6; dated verification stays in
 > TEST_PLAN.
 
 ## 1. What qhud is, structurally
@@ -440,12 +440,12 @@ without asking, and who holds the credential.
 | ------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Claude | Statusline through qmonster, Claude Code's on-disk usage cache, identity from `.claude.json` | The installed `claude` CLI handles `initialize` and `get_usage` over stdio for each signed-in configuration. | Claude Code owns the session and token renewal. |
 | Codex | pane statusline and local login identity | Query each configured login via `codex app-server`, then use `wham/accounts/check` and `wham/usage` for additional workspaces or missing readings. | The CLI manages its login. HTTP uses the saved access token. |
-| agy | CLI identity and native daemon readiness on Windows | Read the CLI listener or verified native daemon via loopback RPC. | The Windows daemon uses its local CSRF token. The CLI listener needs none. |
+| agy | Native CLI availability and desktop service readiness | Query the running service or, on explicit refresh, invoke standalone `agy usage --json`. | The official CLI owns Google sign-in. The current CLI reading is shown once at provider level. Earlier email-bound readings are in collapsed history. |
 
 Three rules hold across all of them (D-014, D-016):
 
 - **Passive by default.** The poll loop reads local files and the multiplexer.
-  When enabled on this device, `ui/auto-refresh.js` checks the latest native report and invokes the enabled providers’ usage commands about every five minutes. Each provider waits for its own in-flight request and backs off after failures. Antigravity waits for a running local service.
+  When enabled on this device, `ui/auto-refresh.js` checks the latest native report and invokes the enabled providers’ usage commands about every five minutes. Each provider waits for its own in-flight request and backs off after failures. On Windows, Antigravity’s timer waits for the desktop service. Only explicit refresh can launch the standalone CLI.
 - **Never run a refresh grant.** Codex refresh tokens are single-use and
   rotated; failing to persist a rotation breaks the operator's login. Claude's
   is not raced either, because racing Claude Code's own refresh is what breaks
@@ -458,7 +458,7 @@ Three rules hold across all of them (D-014, D-016):
 
 **Codex.** `codex app-server` reads rate limits over stdio in each configured home. `CODEX_HOME` applies to the child only. qhud verifies that the logged-in account and workspace stayed the same during the call. It then reads saved credentials to find additional workspaces and requires a matching response ID for each cross-workspace query. Deduplication uses the workspace ID and email when available. A per-limit pool may be absent, null or empty. Since v0.6.0 either the top-level pool or the per-model map is sufficient, and each main pool renders once.
 
-**Antigravity.** On Windows the native daemon registers a PID, loopback port and local CSRF token. qhud validates the executable and port ownership before sending that token, calls the same process for identity before and after its quota, and discards a reading if the account or plan changes mid-refresh. The account’s `userTier.name` supplies the optional native plan name. For the CLI path, agy’s listener requires no token. Linux matches socket inodes using `/proc/net/tcp`. A CLI snapshot retains the identity captured at refresh time.
+**Antigravity.** On Windows the native daemon registers a PID, loopback port and local CSRF token. qhud validates the executable and port ownership before sending that token, calls the same process for identity before and after its quota, and discards a reading if the account or plan changes mid-refresh. The account’s `userTier.name` supplies the optional native plan name. For the CLI path, agy’s listener requires no token. Linux matches socket inodes using `/proc/net/tcp`. A standalone `agy usage --json` reply confirms the quota windows and omits the email. qhud records the CLI plan when confirmed around the query and stores the result separately from verified email rows.
 
 ## 15. Parsing and the snapshot shape
 
@@ -617,7 +617,7 @@ per-module test counts. Dated whole-suite evidence lives in TEST_PLAN.
 | `src-tauri/src/reauth.rs` | Windows sign-in eligibility and registered profile command |
 | `scripts/Connect-Account.ps1` | Official provider CLI sign-in and verification before activation |
 | `src-tauri/src/provider_health.rs` | Local health and bounded usage request diagnostics |
-| `src-tauri/src/agy_usage.rs` | agy loopback RPC and port discovery on both platforms |
+| `src-tauri/src/agy_usage.rs`, `src-tauri/src/agy_cli.rs` | Antigravity local service discovery, quota routing and standalone CLI usage |
 | `src-tauri/src/fetched_store.rs` | Refresh persistence, atomic writes, concurrent-write lock |
 | `src-tauri/src/frame_guard.rs` | Pixel sampling and the heal ladder (Linux) |
 | `src-tauri/src/demo.rs` | The parity fixture |

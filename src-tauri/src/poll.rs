@@ -171,12 +171,12 @@ fn provider_success_at(
         .iter()
         .filter(|row| row.provider == provider)
         .filter(|row| {
+            if provider == "agy" {
+                return row.account.is_some() || row.origin == Some(view::AGY_CLI_UNATTRIBUTED);
+            }
             let Some(owner) = row.account.as_ref() else {
                 return false;
             };
-            if provider == "agy" {
-                return true;
-            }
             let Some(current) = default else { return false };
             owner.config_dir.is_none()
                 && owner
@@ -257,21 +257,25 @@ fn attach_identity_rows(payload: &mut view::Payload, active: &[(String, accounts
 /// rows ride along dated. Local file reads only — the loop stays passive.
 fn attach_snapshots(payload: &mut view::Payload, active: &[(String, accounts::AccountLabel)]) {
     let store = fetched_store::load();
+    let cli_quota = store
+        .visible_agy_cli()
+        .and_then(|usage| view::snapshot_row("agy", usage, view::AGY_CLI_UNATTRIBUTED));
     let default_claude = default_account(active, "claude");
     if let Some((cache, origin)) =
         account_snapshot(usage_cache::detect(), store.claude, default_claude)
     {
         view::attach_usage_cache(payload, "claude", Some(&cache), origin);
     }
-    // agy has no on-disk provider cache; the only snapshot is qhud's own
-    // last loopback read. Legacy snapshots without an account identity
-    // cannot safely be attributed after a login switch.
+    // Only identified local-service readings can populate an account row.
+    // Legacy snapshots lacking an owner cannot be attributed after a login switch.
     attach_agy_snapshots(
         payload,
         store.agy,
         store.agy_previous,
         default_account(active, "agy"),
     );
+    // Append after all verified rows; a CLI quota without an email cannot fill a pane.
+    payload.quotas.extend(cli_quota);
     for (provider, acct) in active {
         if provider != "claude" {
             continue;
@@ -330,17 +334,15 @@ fn attach_agy_snapshot(
         view::attach_usage_cache(payload, "agy", Some(&snapshot), "fetched");
         return;
     }
-    let mut saved = view::payload(&[]);
-    view::attach_usage_cache(&mut saved, "agy", Some(&snapshot), "saved-account");
-    for row in &mut saved.quotas {
+    if let Some(mut row) = view::snapshot_row("agy", &snapshot, "saved-account") {
         row.account = Some(accounts::AccountLabel {
             account_id: Some(identity.to_string()),
             email: identity.contains('@').then(|| identity.to_string()),
             display_name: Some(identity.to_string()),
             ..Default::default()
         });
+        payload.quotas.push(row);
     }
-    payload.quotas.extend(saved.quotas);
 }
 
 fn default_account<'a>(
@@ -708,6 +710,35 @@ mod tests {
                 (Some("new@example.test"), Some(200), 71)
             ]
         );
+    }
+
+    #[test]
+    fn unidentified_cli_quota_never_inherits_another_google_login_or_its_check_time() {
+        let mut payload = local_payload();
+        let owner = account("owner@example.test", None);
+        let manual = snapshot(Some("owner@example.test"), 100, 3);
+        attach_agy_snapshot(&mut payload, Some(manual), Some(&owner));
+        let mut cli = snapshot(None, 200, 84);
+        cli.plan_name = Some("Google AI Pro".into());
+        payload
+            .quotas
+            .extend(view::snapshot_row("agy", &cli, view::AGY_CLI_UNATTRIBUTED));
+        let active = [("agy".into(), owner.clone())];
+        view::attach_accounts(&mut payload, &active);
+        attach_identity_rows(&mut payload, &active);
+        assert_eq!(payload.quotas.len(), 2);
+        let named = &payload.quotas[0];
+        assert_eq!(named.account.as_ref(), Some(&owner));
+        assert_eq!(named.cache_fetched_at_ms, Some(100));
+        assert_eq!(named.h5.as_ref().unwrap().pct, 3);
+        assert!(named.plan_name.is_none());
+        let standalone = &payload.quotas[1];
+        assert!(standalone.account.is_none());
+        assert_eq!(standalone.origin, Some(view::AGY_CLI_UNATTRIBUTED));
+        assert_eq!(standalone.plan_name.as_deref(), Some("Google AI Pro"));
+        assert_eq!(standalone.cache_fetched_at_ms, Some(200));
+        assert_eq!(standalone.h5.as_ref().unwrap().pct, 84);
+        assert_eq!(provider_success_at(&payload.quotas, "agy", None), Some(200));
     }
 
     #[test]

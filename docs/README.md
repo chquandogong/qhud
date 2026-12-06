@@ -10,7 +10,7 @@
 qhud's complete documentation is available in all three languages, from first
 installation to architecture, decisions, and release history.
 
-v0.8.5 can refresh Codex, Claude and Antigravity usage every five minutes. Each account shows the time of its last successful reading. Codex and Claude Code renew eligible sessions through their own CLIs. [v0.8.5 release notes](05-ops/releases/v0.8.5.md)
+In v0.8.6, select ⟳ to check Antigravity quota after closing its Windows app. The widget shows one manual reading with its own confirmation time. Expand the history to see earlier readings with verified emails. [v0.8.6 release notes](05-ops/releases/v0.8.6.md)
 
 ## Start using qhud
 
@@ -65,6 +65,7 @@ product behavior. Start with the specification and dashboard for the current sta
 | [v0.8.2 release notes](05-ops/releases/v0.8.2.md) | Monthly list-price chips and published team-seat ranges. |
 | [v0.8.3 release notes](05-ops/releases/v0.8.3.md) | Single monthly prices, billing cycle indicators and Korean Google AI Pro prices. |
 | [v0.8.4 release notes](05-ops/releases/v0.8.4.md) | Windows sign-in for the selected account and workspace, and dated Claude reset credits. |
+| [v0.8.6 release notes](05-ops/releases/v0.8.6.md) | Manual Antigravity checks with the Windows app closed and a single current reading above verified account history. |
 | [v0.8.5 release notes](05-ops/releases/v0.8.5.md) | Five-minute usage checks, account-specific timestamps and provider-managed session renewal. |
 
 ## Languages and source fidelity

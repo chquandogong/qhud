@@ -10,6 +10,11 @@ All notable changes to qhud. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+## [0.8.6] — 2026-12-06
+
+- With the Antigravity desktop app closed on Windows, automatic checks pause. Select ⟳ or run `qhud --agy-usage` to read the saved Google subscription through the official Antigravity CLI (1.5.22 or later).
+- Show one set of current limits under **Manual check · email unverified** when the CLI omits the email. **Previous verified accounts** keeps earlier email-bound readings and their original confirmation times in collapsed history.
+
 ## [0.8.5] — 2026-12-06
 
 - Enable five-minute automatic usage checks separately for Codex, Claude and Antigravity. Each account keeps its last successful confirmation time. A failed check backs off independently.

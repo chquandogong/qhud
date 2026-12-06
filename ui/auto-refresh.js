@@ -79,7 +79,7 @@
       if (running || fetch.pending || fetch.state === "loading") return;
       const health = report.provider_health?.find((h) => h.provider === provider);
       if (!health) return;
-      if (provider === "agy" && health.state === "not_running") {
+      if (provider === "agy" && (health.manual_refresh_only || health.state === "not_running")) {
         runtimeStopped = true;
         return;
       }
