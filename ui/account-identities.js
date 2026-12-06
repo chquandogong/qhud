@@ -52,17 +52,19 @@
     return candidates.length === 1 ? candidates[0] : null;
   }
 
-  function claudeUsageForAccount(results, account) {
+  function claudeUsageForAccount(results, account, snapshotAt = 0) {
     return (Array.isArray(results) ? results : []).find((result) =>
       result.key === (account?.config_dir || "default") &&
       text(result.account_id) && result.account_id === account?.account_id &&
-      text(result.org_id) === text(account?.org_id),
+      text(result.org_id) === text(account?.org_id) &&
+      (!snapshotAt || result.usage?.fetched_at_ms >= snapshotAt),
     ) || null;
   }
 
   function antigravityUsageForAccount(usage, row) {
     const owner = text(row?.account?.account_id) || text(row?.account?.email);
-    if (!owner || text(usage?.account_id) !== owner) return null;
+    const observed = text(usage?.account_id);
+    if (!owner || (owner.includes("@") ? email(observed) !== email(owner) : observed !== owner)) return null;
     const rowTime = Number.isFinite(row?.cache_fetched_at_ms) ? row.cache_fetched_at_ms : 0;
     const usageTime = Number.isFinite(usage?.fetched_at_ms) ? usage.fetched_at_ms : 0;
     // A newer CLI/diagnostic fetch can reach the next poll while this window
@@ -150,13 +152,20 @@
   function codexSource(fetch, payload) {
     const fetchedAt = Number.isFinite(fetch?.at) ? fetch.at : 0;
     const storedAt = Number.isFinite(payload?.codex_fetched_at_ms) ? payload.codex_fetched_at_ms : 0;
-    if (fetch?.state === "done" && fetchedAt >= storedAt) {
-      return { rows: distinctWorkspaces(fetch.rows), at: fetchedAt, stored: false };
+    const saved = distinctWorkspaces(payload?.codex_workspaces);
+    // The next native report is authoritative about which workspaces remain
+    // configured. Until it arrives, keep each identified prior row dated.
+    if (fetchedAt > storedAt && fetch?.rows?.length) {
+      const fresh = distinctWorkspaces(fetch.rows);
+      const keys = new Set(fresh.map(workspaceKey));
+      const retained = saved.filter((w) => w.email && w.account_id && !keys.has(workspaceKey(w)))
+        .map((w) => ({ ...w, active: false, fetched_at_ms: w.fetched_at_ms || storedAt }));
+      return { rows: [...fresh, ...retained], at: fetchedAt, stored: false, freshKeys: keys };
     }
-    if (payload?.codex_workspaces?.length) {
-      return { rows: distinctWorkspaces(payload.codex_workspaces), at: storedAt, stored: true };
-    }
-    return { rows: [], at: 0, stored: false };
+    const current = new Map((fetch?.rows || []).map((w) => [workspaceKey(w), w.fetched_at_ms]));
+    const freshKeys = new Set(saved.filter((w) => w.fetched_at_ms &&
+      current.get(workspaceKey(w)) === w.fetched_at_ms && fetch?.state !== "error").map(workspaceKey));
+    return { rows: saved, at: storedAt, stored: true, freshKeys };
   }
 
   function accountScope(provider, type) {

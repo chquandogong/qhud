@@ -9,7 +9,7 @@
 
 # 测试计划
 
-> 状态：已在开发构建中检查 Windows 供应商面板 · 日期：2026-11-25 · 负责人：chquandogong
+> 状态：已在开发构建中检查 Windows 供应商面板 · 日期：2026-12-06 · 负责人：chquandogong
 
 <!-- qhud:anchor -->
 <a id="automated-gates"></a>
@@ -113,6 +113,8 @@ node scripts/check-repository.mjs
 <a id="manual-verification-checklist--windows-and-account-usage"></a>
 
 ## 手工验证清单 — Windows 和账户用量
+
+要验证每五分钟刷新，请在各供应商旁启用此功能并保持小组件运行。不按 ⟳，连续两次记录每个账户的上次成功时间。即使百分比相同，也要分别检查个人和团队行的时间。查询失败的账户应保留原时间。关闭并重新启动 Antigravity 服务，确认查询恢复。
 
 - 启动原生 WebView2 应用，移动和调整大小，验证托盘、已有实例的 `--peek` 以及显式刷新控件。
 - 无 tmux/herdr 后端时，确认零窗格及真实账户行。重启后刷新结果仍带日期，不替换为模拟用量。

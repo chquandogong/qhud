@@ -12,7 +12,7 @@
 
 qhud 全部文档均提供三种语言，涵盖首次安装、架构、决策和发布历史。
 
-v0.8.4 支持在 Windows 小组件的 Codex 或 Claude 账户行中重新登录。Claude 重置券还可显示该账户和组织上次记录的可用数量。 [v0.8.4 发布说明](05-ops/releases/v0.8.4.md)
+v0.8.5 可每五分钟自动查询 Codex、Claude 和 Antigravity 的用量。每个账户显示上次成功查询的时间。Codex 和 Claude Code 可通过各自的 CLI 为仍可续期的会话续期。 [v0.8.5 发布说明](05-ops/releases/v0.8.5.md)
 
 <!-- qhud:anchor -->
 <a id="start-using-qhud"></a>
@@ -74,6 +74,7 @@ v0.8.4 支持在 Windows 小组件的 Codex 或 Claude 账户行中重新登录�
 | [v0.8.2 发布说明](05-ops/releases/v0.8.2.md) | 月费标签和团队套餐的公开席位价格范围。 |
 | [v0.8.3 发布说明](05-ops/releases/v0.8.3.md) | 单一月均价格、结算周期标记和 Google AI Pro 韩国定价。 |
 | [v0.8.4 发布说明](05-ops/releases/v0.8.4.md) | 在 Windows 上重新登录指定账户和工作区，以及 Claude 重置券的确认记录。 |
+| [v0.8.5 发布说明](05-ops/releases/v0.8.5.md) | 每五分钟查询用量、按账户显示上次成功时间，并由供应商 CLI 管理会话续期。 |
 
 <!-- qhud:anchor -->
 <a id="languages-and-source-fidelity"></a>

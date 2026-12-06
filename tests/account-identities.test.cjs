@@ -109,10 +109,30 @@ test("newer backend snapshots replace in-session rows while preserving per-login
   assert.equal(fresh.rows.length, 2);
 });
 
+test("a partial refresh dates each seat and lets the next native report retire removed seats", () => {
+  const current = { ...a, fetched_at_ms: 300 };
+  const other = { ...b, active: true };
+  const fetch = { state: "done", at: 300, rows: [current] };
+  const old = { codex_fetched_at_ms: 200, codex_workspaces: [a, other, { account_id: "unknown" }] };
+  const interim = identities.codexSource(fetch, old);
+  assert.deepEqual(interim.rows.map((w) => [w.email, w.fetched_at_ms, w.active]),
+    [[a.email, 300, true], [b.email, 200, false]]);
+  assert.equal(interim.freshKeys.has(identities.workspaceKey(b)), false);
+  const updated = identities.codexSource(fetch, { codex_fetched_at_ms: 300, codex_workspaces: [current] });
+  assert.deepEqual(updated.rows, [current]);
+  assert.equal(updated.freshKeys.has(identities.workspaceKey(current)), true);
+  const newer = identities.codexSource(fetch, { codex_fetched_at_ms: 400, codex_workspaces: [{ ...current, fetched_at_ms: 390 }] });
+  assert.equal(newer.freshKeys.has(identities.workspaceKey(current)), false);
+});
+
 test("Claude results must match config directory, account, and known organization", () => {
   const personal = { config_dir: "profile-personal", account_id: "one-user", org_id: "personal-org" };
   const result = { key: "profile-personal", account_id: "one-user", org_id: "personal-org", usage: { reset_credits: null } };
   assert.equal(identities.claudeUsageForAccount([result], personal), result);
+  const dated = { ...result, usage: { fetched_at_ms: 300 } };
+  assert.equal(identities.claudeUsageForAccount([dated], personal, 290), dated);
+  assert.equal(identities.claudeUsageForAccount([dated], personal, 310), null);
+  assert.equal(identities.claudeUsageForAccount([result], personal, 310), null);
   assert.equal(identities.claudeUsageForAccount([{ ...result, org_id: "team-org" }], personal), null);
   assert.equal(identities.claudeUsageForAccount([{ ...result, org_id: undefined }], personal), null);
   assert.equal(identities.claudeUsageForAccount([{ ...result, key: "profile-team" }], personal), null);
@@ -130,6 +150,8 @@ test("an older Antigravity button result cannot overwrite a newer account-owned 
   assert.equal(identities.antigravityUsageForAccount({ ...old, fetched_at_ms: undefined }, row), null);
   const fresh = { ...old, fetched_at_ms: 300 };
   assert.equal(identities.antigravityUsageForAccount(fresh, row), fresh);
+  const caseVariant = { ...fresh, account_id: fresh.account_id.toUpperCase() };
+  assert.equal(identities.antigravityUsageForAccount(caseVariant, row), caseVariant);
   assert.equal(identities.antigravityUsageForAccount({ ...fresh, account_id: "second@example.com" }, row), null);
   assert.equal(identities.antigravityUsageForAccount(fresh, { ...row, account: {} }), null);
 });

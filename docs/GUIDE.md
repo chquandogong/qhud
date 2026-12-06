@@ -20,20 +20,20 @@ contains a versioned directory and comes with a separate SHA-256 file.
 | Windows x64 | Extract the ZIP; run `qhud.exe` inside the extracted directory. | Microsoft Edge WebView2 Runtime. See [Windows setup](05-ops/WINDOWS.md). |
 | Linux x86_64 | Extract the tarball; install the binary inside its versioned directory. | GTK/WebKitGTK; Ubuntu 24.04 is the reference system. See [Linux operations](05-ops/RUNBOOK.md). |
 
-For Linux v0.8.4, after downloading both files:
+For Linux v0.8.5, after downloading both files:
 
 ```sh
-sha256sum -c qhud-v0.8.4-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.4-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.4-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 For a Windows download, compare the displayed digest with the `.sha256` file:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.4-windows-x86_64.zip
-Get-Content .\qhud-v0.8.4-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.5-windows-x86_64.zip
+Get-Content .\qhud-v0.8.5-windows-x86_64.zip.sha256
 ```
 
 Archives published by the current release workflow also carry GitHub build
@@ -322,7 +322,7 @@ expanded inside the JSON file. Absolute paths also work.
 
 Claude rows distinguish **account and organization**. Two directories signed
 into the same account and organization do not produce separate quota pools.
-Antigravity multiple-account support is not implemented. A `known` account
+Antigravity refreshes the account identified by its running service. A `known` account
 list is maintained by the operator, not automatically learned by qhud. Forgetting
 a placeholder does not hide a live account.
 
@@ -394,9 +394,13 @@ plan, and qhud never infers a seat type from that plan.
 
 ### Windows provider connection status
 
+Select **Auto off** beside Codex, Claude or Antigravity to enable **Auto 5m** for that provider on this device. While qhud is running, each enabled provider checks usage about every five minutes using its existing login. A manual refresh restarts that provider’s interval. Each account retains its own last successful reading and time if a request fails. Repeated failures increase the retry interval to at most one hour.
+
+For Claude, keep each account and organization connected through its own Claude Code profile. Claude Code manages the lifetime of its session. Use the account row’s sign-in button when it asks you to authenticate again. Antigravity checks the account reported by its running app or CLI. If the app is closed, the last reading keeps its original time and automatic checks resume when the local service returns.
+
 Codex, Claude, and Antigravity remain visible even before a quota is available.
-**Ready to fetch** means local prerequisites were found; **Fetch succeeded** means an explicit
-refresh succeeded. Expand a provider's status to see its source, last attempt,
+**Ready to fetch** means local prerequisites were found. **Fetch succeeded** means the provider
+answered a usage request. Expand a provider's status to see its source, last attempt,
 last successful snapshot, credential expiry when available, and recovery action.
 Credential expiry describes the local login token, not your subscription expiry.
 Old readings stay dated after a failed refresh; missing usage is never zero.
@@ -438,16 +442,15 @@ For a Windows source build, `scripts/Build-Windows.ps1 -DependenciesRoot <path>`
 uses a separate dependency directory without overwriting an existing modified
 qmonster checkout. The default remains the adjacent `qhud-deps` directory.
 
-| Provider | Passive observation | Explicit refresh |
+| Provider | Passive observation | Usage request |
 | --- | --- | --- |
-| Claude | Local identity, statusline, and usage cache where available. | Existing OAuth access token sent to the provider usage endpoint. |
+| Claude | Local identity, statusline, and usage cache where available. | The installed `claude` CLI checks each account and organization through `get_usage`, without sending a model prompt. |
 | Codex | Local identity and supported pane statusline data. | Active account via `codex app-server`; usage/account endpoints as fallback and for saved credentials. |
 | Antigravity | Local account, native daemon readiness, and pane information where available. | Verified native Windows daemon or a running `agy` process, over loopback RPC. |
 
 Local observation runs every 2 seconds and does not make provider API requests.
-It can read identity fields from files that also contain credentials. Explicit
-refresh may read an existing access token; qhud itself does not run OAuth refresh
-grants. The provider CLI manages authentication and any delegated token rotation.
+It can read identity fields from files that also contain credentials. Claude Code owns its usage request. A Codex workspace request may use an existing access token. The provider CLI manages authentication
+and token renewal. The five-minute setting controls how often qhud requests usage.
 
 Fetched results are saved with their age. Account matching prevents a previous
 login's snapshot from appearing under a new login. Concurrent refreshes preserve

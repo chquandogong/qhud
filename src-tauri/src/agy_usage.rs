@@ -382,7 +382,6 @@ pub async fn discover_ports() -> Result<Vec<u16>, String> {
 struct Endpoint {
     port: u16,
     csrf_token: Option<String>,
-    desktop: bool,
 }
 
 #[cfg(any(windows, test))]
@@ -396,7 +395,6 @@ fn verified_desktop_endpoints(
         .map(|registration| Endpoint {
             port: registration.http_port,
             csrf_token: Some(registration.csrf_token),
-            desktop: true,
         })
         .collect()
 }
@@ -561,23 +559,23 @@ pub async fn discover_ports() -> Result<Vec<u16>, String> {
     Err("agy port discovery is supported on Windows and Linux only".into())
 }
 
-/// One RPC round per candidate port until one parses. The HTTPS listener
-/// answers plain HTTP with an error body, which simply fails the parse.
-pub async fn fetch(now_ms: u64) -> Result<CachedUsage, String> {
-    // One overall deadline bounds process discovery plus every candidate RPC.
-    // Dropping the future also kills an unfinished discovery subprocess.
-    tokio::time::timeout(std::time::Duration::from_secs(30), fetch_inner(now_ms))
-        .await
-        .map_err(|_| "Antigravity usage refresh timed out".to_string())?
+/// A deadline covers discovery and all listeners; a slower sibling cannot
+/// erase an account already verified within the same round.
+pub async fn fetch() -> Result<Vec<CachedUsage>, String> {
+    let mut rows = Vec::new();
+    let result =
+        tokio::time::timeout(std::time::Duration::from_secs(30), fetch_inner(&mut rows)).await;
+    if !rows.is_empty() {
+        return Ok(rows);
+    }
+    Err(match result {
+        Ok(Err(error)) => error,
+        Ok(Ok(())) => "Antigravity returned no confirmed account usage".to_string(),
+        Err(_) => "Antigravity usage refresh timed out".to_string(),
+    })
 }
 
-async fn fetch_inner(now_ms: u64) -> Result<CachedUsage, String> {
-    // Bind the reading to the identity present when refresh began so a
-    // subsequent sign-in cannot relabel a persisted quota snapshot.
-    let cli_account_id = crate::accounts::detect_all()
-        .into_iter()
-        .find(|(provider, _)| provider == "agy")
-        .and_then(|(_, account)| account.account_id.or(account.email));
+async fn fetch_inner(rows: &mut Vec<CachedUsage>) -> Result<(), String> {
     #[cfg(windows)]
     let mut endpoints = desktop_endpoints().await?;
     #[cfg(not(windows))]
@@ -588,7 +586,6 @@ async fn fetch_inner(now_ms: u64) -> Result<CachedUsage, String> {
         endpoints.extend(discover_ports().await?.into_iter().map(|port| Endpoint {
             port,
             csrf_token: None,
-            desktop: false,
         }));
     }
     if endpoints.is_empty() {
@@ -604,47 +601,39 @@ async fn fetch_inner(now_ms: u64) -> Result<CachedUsage, String> {
         .map_err(|e| crate::diag::failure("HTTP client build", crate::diag::reqwest(&e)))?;
     let mut last = String::new();
     for endpoint in endpoints {
-        let before = if endpoint.desktop {
-            match rpc(&client, &endpoint, STATUS_PATH).await {
-                Ok(body) => match status_identity(&body) {
-                    Some(identity) => Some(identity),
-                    None => {
-                        last = "Antigravity did not report a signed-in account; sign in in the app"
-                            .into();
-                        continue;
-                    }
-                },
-                Err(error) => {
-                    last = error;
-                    continue;
+        match endpoint_usage(&client, &endpoint).await {
+            Ok(usage) => {
+                if let Some(existing) = rows.iter_mut().find(|row| {
+                    row.account_id
+                        .as_deref()
+                        .zip(usage.account_id.as_deref())
+                        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+                }) {
+                    *existing = usage;
+                } else {
+                    rows.push(usage);
                 }
-            }
-        } else {
-            None
-        };
-        match rpc(&client, &endpoint, RPC_PATH).await {
-            Ok(body) => {
-                if let Some(mut usage) = parse_quota_summary(&body, now_ms) {
-                    if let Some(before) = before {
-                        let after_body = rpc(&client, &endpoint, STATUS_PATH).await?;
-                        let after = status_identity(&after_body).ok_or_else(|| {
-                            "Antigravity sign-in changed during refresh; retry".to_string()
-                        })?;
-                        return bind_identity(usage, &before, &after);
-                    }
-                    usage.account_id = cli_account_id;
-                    return Ok(usage);
-                }
-                last = "Antigravity returned no supported quota buckets".into();
             }
             Err(error) => last = error,
         }
     }
-    Err(if last.is_empty() {
-        "no agy port answered".into()
-    } else {
-        last
-    })
+    if rows.is_empty() { Err(last) } else { Ok(()) }
+}
+
+async fn endpoint_usage(
+    client: &reqwest::Client,
+    endpoint: &Endpoint,
+) -> Result<CachedUsage, String> {
+    // A separate Gemini login file does not identify the user behind this
+    // process. Check the same listener on both sides of the quota response.
+    let before = status_identity(&rpc(client, endpoint, STATUS_PATH).await?)
+        .ok_or("Antigravity did not report a signed-in account; sign in in the app")?;
+    let body = rpc(client, endpoint, RPC_PATH).await?;
+    let usage = parse_quota_summary(&body, crate::view::now_ms())
+        .ok_or("Antigravity returned no supported quota buckets")?;
+    let after = status_identity(&rpc(client, endpoint, STATUS_PATH).await?)
+        .ok_or("Antigravity sign-in changed during refresh; retry")?;
+    bind_identity(usage, &before, &after)
 }
 
 #[cfg(test)]
@@ -693,7 +682,6 @@ mod tests {
         );
         let endpoints = verified_desktop_endpoints(vec![registration()], &[(42, 3000)].into());
         assert_eq!(endpoints.len(), 1);
-        assert!(endpoints[0].desktop);
         assert_eq!(endpoints[0].port, 3000);
         assert!(endpoints[0].csrf_token.is_some());
     }

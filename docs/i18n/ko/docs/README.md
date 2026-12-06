@@ -12,7 +12,7 @@
 
 qhud의 전체 문서를 최초 설치부터 아키텍처, 결정, 릴리스 이력까지 세 언어 모두로 제공합니다.
 
-v0.8.4에서는 Windows 위젯의 Codex·Claude 계정 행에서 다시 로그인할 수 있습니다. Claude 초기화권은 해당 계정과 조직에서 마지막으로 확인한 수량도 표시합니다. [v0.8.4 릴리스 노트](05-ops/releases/v0.8.4.md)
+v0.8.5에서는 Codex·Claude·Antigravity 사용량을 5분마다 자동으로 확인할 수 있습니다. 각 계정에는 마지막 성공 시각이 표시됩니다. Codex와 Claude Code는 자체 CLI에서 갱신 가능한 로그인을 연장합니다. [v0.8.5 릴리스 노트](05-ops/releases/v0.8.5.md)
 
 <!-- qhud:anchor -->
 <a id="start-using-qhud"></a>
@@ -74,6 +74,7 @@ v0.8.4에서는 Windows 위젯의 Codex·Claude 계정 행에서 다시 로그�
 | [v0.8.2 릴리스 노트](05-ops/releases/v0.8.2.md) | 월 정가 칩과 팀 요금제의 공식 좌석 가격 범위. |
 | [v0.8.3 릴리스 노트](05-ops/releases/v0.8.3.md) | 월 기준 단일 가격, 결제 주기 표기, Google AI Pro 한국 정가. |
 | [v0.8.4 릴리스 노트](05-ops/releases/v0.8.4.md) | Windows에서 선택한 계정·작업공간으로 다시 로그인하는 방법과 Claude 초기화권 확인 기록. |
+| [v0.8.5 릴리스 노트](05-ops/releases/v0.8.5.md) | 5분 자동 갱신, 계정별 마지막 성공 시각, 공급자 CLI를 통한 인증 갱신. |
 
 <!-- qhud:anchor -->
 <a id="languages-and-source-fidelity"></a>

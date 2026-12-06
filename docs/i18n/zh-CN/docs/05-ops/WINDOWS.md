@@ -16,7 +16,7 @@ qhud 从 v0.6.0 起提供 Windows x64 WebView2 小组件，无需 WSL 即可显�
 
 ## 安装发布版
 
-从 [GitHub Releases](https://github.com/chquandogong/qhud/releases) 下载 `qhud-v0.8.4-windows-x86_64.zip` 及其校验和文件。解压后运行版本目录内的 `qhud.exe`。必须安装 Microsoft Edge WebView2 Runtime。
+从 [GitHub Releases](https://github.com/chquandogong/qhud/releases) 下载 `qhud-v0.8.5-windows-x86_64.zip` 及其校验和文件。解压后运行版本目录内的 `qhud.exe`。必须安装 Microsoft Edge WebView2 Runtime。
 
 ZIP 为便携包，不自动注册安装程序、登录自启动或快捷方式。更新时先通过托盘 **Quit qhud** 退出，再替换可执行文件。设置与供应商登录文件保存在独立位置。
 
@@ -59,7 +59,7 @@ Start-Process -FilePath '.\target\x86_64-pc-windows-msvc\release\qhud.exe'
 & '.\target\x86_64-pc-windows-msvc\release\qhud.exe' --refresh-all
 ```
 
-拖动顶部或页脚移动窗口，通过角落调整大小。在托盘选择 **Quit qhud** 退出。已经运行时，后续 `--peek` 和 `--refresh-all` 请求会转发到该实例。用量通过 ⟳ 或显式刷新命令获取；本地观测间隔不是网络刷新间隔。
+拖动顶部或页脚移动窗口，通过角落调整大小。在托盘选择 **Quit qhud** 退出。已经运行时，后续 `--peek` 和 `--refresh-all` 请求会转发到该实例。点击 ⟳ 可立即查询，也可以在供应商旁开启**自动 5 分钟**以定期更新账户读数。
 
 <!-- qhud:anchor -->
 <a id="account-and-model-usage"></a>

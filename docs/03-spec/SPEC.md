@@ -6,7 +6,7 @@
 
 # SPEC — qhud
 
-> Status: living (updated through v0.8.4) · Date: 2026-11-25 · Owner:
+> Status: living (updated through v0.8.5) · Date: 2026-12-06 · Owner:
 > chquandogong
 > What qhud must do. ARCHITECTURE says how it is built, DECISION_LOG says why.
 > Existing requirement numbers remain stable; later releases append new rows.
@@ -75,11 +75,11 @@ is the mapping every other document should follow.
 
 | ID    | Requirement                                                                                                                                                                                                           | Status                                                                          |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| FR-13 | Every quota row names the account it belongs to — email or id, organization, plan, and both tiers of a team seat — read from local files only                                                                         | done (D-013)                                                                    |
+| FR-13 | Every quota row identifies its account using available email or ID, organization and plan. Claude checks the profile against the CLI login. Native Antigravity verifies the account reported by its daemon.                                                                         | done (D-013)                                                                    |
 | FR-15 | Ever-connected accounts with no live credential render as dated placeholders collapsed behind one line, dismissable; a live credential is never hidden                                                                | done (D-013)                                                                    |
 | FR-22 | Several Claude accounts render at once via registry config directories, one row per account with its own snapshot and refresh; partial fetch failure stays partial                                                    | done (D-015)                                                                    |
 | FR-27 | A row's identity is (account, organization): one login holding a team seat and a personal organization is two rows with separate pools, and a refresh result is matched to its row by config directory and account id | done (v0.5.2, D-018) — a real second-organization row is still field-unverified |
-| FR-34 | A saved snapshot is used only for the account currently signed in; ownership is checked before age, so a newer reading from a previous login cannot mask this login's older one                                       | done (v0.6.0)                                                                   |
+| FR-34 | A saved snapshot belongs to its verified owner. A prior login can retain a separately dated row. Newer data for a different account does not replace the current login's readings.                                       | done (v0.6.0)                                                                   |
 | FR-35 | Codex labels use the operator override, then the local ID-token email or account ID. Each login’s workspace readings retain both the workspace ID and available email. | done (v0.6.2, v0.8.0) |
 
 Known limit, carried since D-015: a pane's account is not attributable, so
@@ -89,20 +89,21 @@ pane-fed gauges always belong to the default account's row.
 
 | ID    | Requirement                                                                                                                                                             | Status               |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| FR-16 | Claude per-model usage refreshes on an explicit control or `--refresh-claude`, never on a timer and never through the OAuth refresh grant                               | done (D-014)         |
-| FR-17 | Codex per-workspace quota on explicit request; a response describing a different workspace is dropped, not mislabelled                                                  | done (v0.4.0)        |
+| FR-16 | Claude per-model usage refreshes through the installed `claude` CLI's `get_usage` control via the manual button, `--refresh-claude`, or opt-in five-minute checks. The CLI owns session renewal.                               | done (D-014)         |
+| FR-17 | Codex checks workspace quotas on request or with five-minute automatic refresh enabled. Each response must match the requested workspace.                                                  | done (v0.4.0)        |
 | FR-19 | Claude usage-credit spend renders on the account line as minor-unit money with the provider's own severity, and is hidden for plans without it                          | done (v0.5.0)        |
-| FR-20 | Explicit-refresh results persist across restarts and render with their true origin and age; live pane data always wins                                                  | done (v0.5.0)        |
+| FR-20 | Fetched usage results persist across restarts and render with their true origin and age; live pane data always wins                                                  | done (v0.5.0)        |
 | FR-21 | One control refreshes every provider concurrently and mirrors the union of their states; per-provider controls remain; `--refresh-all` relays from a shortcut           | done (v0.5.0)        |
-| FR-23 | On an explicit refresh, agy uses its local CLI listener or the verified native Windows app daemon. Saved readings retain the account returned by the native app. | done (v0.5.0, v0.8.0) |
+| FR-23 | Manual and opt-in five-minute Antigravity checks use a running local CLI listener or verified Windows app daemon. Saved readings retain the account returned by the native app. | done (v0.5.0, v0.8.0) |
 | FR-24 | Codex asks `codex app-server` for each configured login first, then checks saved credentials for additional workspaces or missing results. A cross-workspace response must identify the requested workspace. | done (v0.5.0, v0.8.0, D-016) |
 | FR-33 | Provider refreshes running at the same time preserve each other's saved results                                                                                         | done (v0.6.0)        |
-| FR-41 | Report local readiness, explicit refresh outcomes and known authentication expiry. A configured personal or team connection stays visible without usage until its identity matches. | done (v0.8.0) |
+| FR-41 | Report local readiness, usage request outcomes and known authentication expiry. A configured personal or team connection stays visible without usage until its identity matches. | done (v0.8.0) |
 | FR-42 | Keep each provider reset count, including zero, with its dated account snapshot and native plan name. If a count is missing, Claude can show a dated count of unexpired offers for the same member and organization. | v0.8.0, v0.8.4 |
 | FR-43 | Distinguish the organization plan, member usage grade and dated seat verification. A model guide for recognized plans discloses its review date and access conditions. | done (v0.8.0) |
 | FR-44 | Group Codex and Claude profiles by email within each provider, with personal rows before teams. Show a verified Claude Free personal plan with unavailable usage when no quota is reported. | done (v0.8.1) |
 | FR-45 | Show one monthly list price with $200 per unit of blue fill. Mark known billing cycles with `m` or `y`. Use the published monthly reference for an unknown cycle and a starting price for an unspecified team seat. Leave unpublished special rates unknown. Show Google AI Pro in won in the Korean UI. | added in v0.8.2, refined in v0.8.3 |
 | FR-46 | On Windows, start the official sign-in for a registered email and workspace. Apply the new login only after verifying its identity, then check for fresh usage on the selected row. | v0.8.4 (D-023) |
+| FR-47 | Enable scheduled usage checks separately for Codex, Claude and Antigravity on this device. Preserve each account’s last confirmed usage and timestamp after a failed or incomplete response, and let each provider renew its own login. | v0.8.5 |
 
 ### Being trustworthy about it
 
@@ -117,17 +118,15 @@ pane-fed gauges always belong to the default account's row.
 **Observe-only.** Zero writes anywhere under qmonster's own directory, zero
 notifications. The TUI owns that state and the alerting (D-004).
 
-**Passive by default; network only on request** (D-013, D-014, D-016). The 2 s
+**Passive by default** (D-013, D-014, D-016). The 2 s
 loop reads local files and the multiplexer, makes no provider API requests,
 and selects local identity fields, including the Codex ID-token email for
 display, without sending credentials to a provider. Its only other work is a
 window-geometry checkpoint every ~30 s
-and, on Linux, a pixel sample every ~28 s. Everything that reaches further
-runs from an explicit operator gesture or its command-line twin, and never
-runs an OAuth refresh grant. On an explicit refresh, Claude and Codex HTTP requests use the existing access token. The Codex CLI manages its own authentication. Native Antigravity uses the registered daemon’s local CSRF token on a verified loopback connection.
+and, on Linux, a pixel sample every ~28 s. Provider requests are made on manual refresh or reconnect. Each enabled provider checks signed-in accounts about every five minutes while qhud runs. Antigravity checks the account its running local service identifies. The installed Claude Code CLI owns the usage request and authentication. Codex can use its saved access token for additional workspace queries. Native Antigravity uses the registered daemon’s local CSRF token on a verified loopback connection.
 
 **Selecting is not fetching.** Since v0.5.1 no selection, expansion or row
-click performs network work. Only the refresh controls and the relay flags do.
+click performs network work. The refresh controls, relay flags and enabled per-provider schedulers share the provider request commands.
 
 **Size.** The Linux release binary is 15.07 MiB at v0.6.0, against a 25 MB
 budget (D-014). Two corrections to the record: every earlier figure was a
@@ -248,7 +247,7 @@ additive.
 }
 ```
 
-A `provider_health` entry describes local readiness and the last explicit refresh. `configured_connections` lists requested logins, their scope and any dated seat verification. Each `quotas` entry may carry a provider-reported `reset_credits` count and `plan_name`. An absent count means unknown, and a returned zero remains visible.
+A `provider_health` entry describes local readiness and the last usage request. `configured_connections` lists requested logins, their scope and any dated seat verification. Each `quotas` entry may carry a provider-reported `reset_credits` count and `plan_name`. An absent count means unknown, and a returned zero remains visible.
 
 On Windows, `can_reauthenticate` marks rows eligible for sign-in. A mismatched login can be repaired in an isolated profile. A default profile can be renewed only when its matching credential has expired.
 
@@ -280,7 +279,7 @@ combined payload.
   for any provider's extra pools, with `scope` carrying the model or pool
   name. An unrecognized kind degrades to a tooltip line rather than vanishing.
 - **`origin` is the honesty field.** `pane` is a live reading; `cache` is the
-  CLI's own on-disk copy; `fetched` is qhud's last explicit refresh. Anything
+  CLI's own on-disk copy; `fetched` is qhud's last usage request. Anything
   but `pane` must render its age, and an absent origin means the row makes no
   claim at all.
 - **Plan display names use a reviewed presentation mapping.** The raw

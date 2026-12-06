@@ -16,7 +16,7 @@ qhud는 v0.6.0부터 Windows x64 WebView2 위젯을 제공합니다. WSL 없이 
 
 ## 릴리스 설치
 
-[GitHub Releases](https://github.com/chquandogong/qhud/releases)에서 `qhud-v0.8.4-windows-x86_64.zip`과 체크섬 파일을 받습니다. 압축을 풀고 버전명이 붙은 디렉터리 안의 `qhud.exe`를 실행합니다. Microsoft Edge WebView2 Runtime이 필요합니다.
+[GitHub Releases](https://github.com/chquandogong/qhud/releases)에서 `qhud-v0.8.5-windows-x86_64.zip`과 체크섬 파일을 받습니다. 압축을 풀고 버전명이 붙은 디렉터리 안의 `qhud.exe`를 실행합니다. Microsoft Edge WebView2 Runtime이 필요합니다.
 
 ZIP은 휴대용 배포판입니다. 설치 프로그램, 로그인 자동 시작, 바로가기를 자동 등록하지 않습니다. 업데이트할 때는 트레이의 **Quit qhud**로 종료한 뒤 실행 파일을 교체합니다. 설정과 공급자 로그인 파일은 별도 위치에 유지됩니다.
 
@@ -59,7 +59,7 @@ Start-Process -FilePath '.\target\x86_64-pc-windows-msvc\release\qhud.exe'
 & '.\target\x86_64-pc-windows-msvc\release\qhud.exe' --refresh-all
 ```
 
-상단이나 푸터를 드래그해 이동하고 모서리로 크기를 조절합니다. 트레이의 **Quit qhud**로 종료합니다. 실행 중이면 이후 `--peek`와 `--refresh-all` 요청을 기존 인스턴스로 전달합니다. 사용량은 ⟳ 또는 명시적 새로고침 명령으로 조회합니다. 로컬 관찰 주기는 네트워크 새로고침 주기가 아닙니다.
+상단이나 푸터를 드래그해 이동하고 모서리로 크기를 조절합니다. 트레이의 **Quit qhud**로 종료합니다. 실행 중이면 이후 `--peek`와 `--refresh-all` 요청을 기존 인스턴스로 전달합니다. ⟳를 누르면 즉시 조회하며, 공급자 옆의 **자동 5분**을 켜면 계정별 사용량을 주기적으로 확인합니다.
 
 <!-- qhud:anchor -->
 <a id="account-and-model-usage"></a>

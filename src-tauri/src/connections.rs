@@ -74,6 +74,16 @@ fn status_from_metadata(
         .as_ref()
         .and_then(|account| nonempty(account.email.as_deref()))
         .is_some_and(|email| !same_email(email, &profile.email));
+    let matched_pin = profile.provider == "claude"
+        && identity.as_ref().is_some_and(|a| {
+            nonempty(a.account_id.as_deref()).is_some()
+                && a.email
+                    .as_deref()
+                    .is_some_and(|e| same_email(e, &profile.email))
+                && claude_scope(a.org_type.as_deref()) == Some(profile.scope.as_str())
+                && nonempty(profile.expected_org_id.as_deref())
+                    .is_some_and(|id| a.org_id.as_deref() == Some(id))
+        });
     let mut out = login_status_from_metadata(profile, now_ms, identity, auth, quotas, workspaces);
     // Decorate the existing connection result after all identity checks. A
     // manual observation never creates a row, authenticates a profile or
@@ -90,7 +100,7 @@ fn status_from_metadata(
     }
     out.can_reauthenticate = cfg!(windows)
         && validated_observed_plan(profile, now_ms).is_none()
-        && crate::reauth::can_start(profile, out.state);
+        && crate::reauth::can_start(profile, out.state, matched_pin);
     out
 }
 
@@ -423,6 +433,7 @@ mod tests {
     fn workspace(email: Option<&str>, plan: &str, id: &str) -> WorkspaceUsage {
         WorkspaceUsage {
             account_id: id.into(),
+            fetched_at_ms: None,
             email: email.map(str::to_string),
             name: None,
             plan_type: Some(plan.into()),

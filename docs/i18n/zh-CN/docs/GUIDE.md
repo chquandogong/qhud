@@ -23,20 +23,20 @@
 | Windows x64 | 解压 ZIP，运行解压目录内的 `qhud.exe`。 | Microsoft Edge WebView2 Runtime。见 [Windows 设置](05-ops/WINDOWS.md)。 |
 | Linux x86_64 | 解压 tarball，安装版本目录内的二进制。 | GTK/WebKitGTK；参考系统为 Ubuntu 24.04。见 [Linux 运维](05-ops/RUNBOOK.md)。 |
 
-Linux v0.8.4 下载两个文件后：
+Linux v0.8.5 下载两个文件后：
 
 ```sh
-sha256sum -c qhud-v0.8.4-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.4-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.4-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.5-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.5-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.5-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 Windows 下载后，将显示的摘要与 `.sha256` 文件比较：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.4-windows-x86_64.zip
-Get-Content .\qhud-v0.8.4-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.5-windows-x86_64.zip
+Get-Content .\qhud-v0.8.5-windows-x86_64.zip.sha256
 ```
 
 当前 release workflow 发布的压缩包还带 GitHub 构建来源证明。安装 GitHub CLI，将文件名替换为实际下载文件，验证压缩包本身而非 `.sha256` 配套文件：
@@ -282,7 +282,7 @@ try {
 
 该示例登录后恢复 shell 原来的 `CODEX_HOME`。注册目录字符串会展开开头的 `~/` 或单独 `~`；JSON 文件中的 `%ENV%`、`$ENV`、`~\` 不展开。也可用绝对路径。
 
-Claude 行区分**账户和组织**。两个目录登录同一账户及组织，不会产生独立配额池。Antigravity 多账户支持未实现。`known` 账户列表由操作者维护，qhud 不自动学习。忽略占位行不会隐藏实时账户。
+Claude 行区分**账户和组织**。两个目录登录同一账户及组织，不会产生独立配额池。Antigravity 刷新运行中的服务所确认的账户。`known` 账户列表由操作者维护，qhud 不自动学习。忽略占位行不会隐藏实时账户。
 
 <!-- qhud:anchor -->
 <a id="windows-personal-and-team-profiles"></a>
@@ -351,8 +351,12 @@ Codex 团队配置档案还可以保存从工作区管理员 Members 页面单�
 
 ### Windows 供应商连接状态
 
+点击 Codex、Claude 或 Antigravity 旁的**自动已关**，在本机为所需供应商开启**自动 5 分钟**。qhud 运行时，每个已启用的供应商使用已有登录，约每五分钟查询一次用量。手动刷新后，该供应商从此次查询重新计算间隔。查询失败的账户保留上次成功的读数和时间。连续失败的重试间隔最长为一小时。
+
+每个 Claude 账户和组织使用相应的 Claude Code 配置。Claude Code 管理会话有效期。需要重新认证时，点击对应账户行的登录按钮。Antigravity 查询正在运行的客户端或 CLI 返回的账户。关闭应用后，读数保留原有时间。待本地服务再次运行后，自动查询恢复。
+
 即使用量尚不可用，Codex、Claude 和 Antigravity 也会显示。**可查询**表示已找到
-本地连接条件；**查询成功**表示显式刷新成功。展开供应商状态可查看数据来源、最后
+本地连接条件，**查询成功**表示已收到用量请求的响应。展开供应商状态可查看数据来源、最后
 尝试、最后成功快照、可用的凭据过期时间及恢复操作。凭据过期指本地登录令牌，
 不是订阅到期。刷新失败后保留旧读数及其时间；缺失用量绝不表示为零。
 
@@ -385,13 +389,13 @@ Antigravity 套餐标签使用所查询账户原生的 `userTier.name`，例如
 Windows 源码构建可用 `scripts/Build-Windows.ps1 -DependenciesRoot <path>` 指定
 单独的依赖目录，避免覆盖已有修改的 qmonster 检出。默认仍是相邻的 `qhud-deps`。
 
-| 供应商 | 被动观测 | 显式刷新 |
+| 供应商 | 被动观测 | 用量查询 |
 | --- | --- | --- |
-| Claude | 可用时的本地身份、状态行和用量缓存。 | 将现有 OAuth access token 发往供应商用量端点。 |
+| Claude | 可用时的本地身份、状态行和用量缓存。 | 通过已安装的 `claude` CLI 的 `get_usage` 查询各账户及组织的用量，不向模型发送提示。 |
 | Codex | 本地身份及受支持窗格状态行数据。 | 当前账户通过 `codex app-server`，回退及保存的凭据使用用量/账户端点。 |
 | Antigravity | 可用时的本地账户、原生守护进程就绪状态及窗格信息。 | 经验证的 Windows 原生守护进程或正在运行的 `agy` 进程提供环回 RPC。 |
 
-本地观测每 2 秒执行，不请求供应商 API。它可能从同时含凭据的文件中读取身份字段。显式刷新可能读取现有 access token；qhud 自身不执行 OAuth refresh grant。供应商 CLI 管理认证及任何委托的令牌轮换。
+本地观测每 2 秒执行，不请求供应商 API。它可能从同时含凭据的文件中读取身份字段。Claude Code 处理 Claude 用量请求。Codex 可使用已有的访问令牌查询工作区。供应商 CLI 管理认证和令牌续期。五分钟设置控制 qhud 查询用量的频率。
 
 获取结果保存并标注时间。账户匹配防止上一登录快照显示在新登录名下；并发刷新保留彼此保存结果。qhud 观测 qmonster 流水线，不写入 qmonster 数据库。
 

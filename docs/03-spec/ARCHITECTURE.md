@@ -6,10 +6,10 @@
 
 # ARCHITECTURE — qhud
 
-> Status: living (updated through v0.8.4) · Date: 2026-11-25 · Owner:
+> Status: living (updated through v0.8.5) · Date: 2026-12-06 · Owner:
 > chquandogong
 > Companion to SPEC (what it must do) and DECISION_LOG (why it is built this
-> way). The module map is updated through v0.8.4; dated verification stays in
+> way). The module map is updated through v0.8.5; dated verification stays in
 > TEST_PLAN.
 
 ## 1. What qhud is, structurally
@@ -158,8 +158,7 @@ to `APPDATA`.
 
 Other environment variables the core reads: `QHUD_CODEX_BIN` and
 `LOCALAPPDATA` plus `PATH` for Codex CLI discovery, `SystemRoot` for the
-Windows helper process, and `QHUD_EXTRA_DIAG` for a field-presence-only
-Claude response diagnostic.
+Windows helper process.
 
 ## 6. Frame guard (Linux only, D-017)
 
@@ -367,8 +366,8 @@ v0.6.0 added the account-id conjunct so a refresh cannot land on the wrong row.
 
 **Selection expands a row inline.** Hover tooltips barely exist for a
 keep-below window you are rarely pointing at, so the facts move into the row on
-click — and network runs only from the refresh controls, never from selecting a
-row. Quota-row and tile pointer actions bind `pointerdown`, not `click`, because
+click. Usage requests come from refresh controls or an enabled scheduler.
+Quota-row and tile pointer actions bind `pointerdown`, not `click`, because
 this webview delivers pointerdown reliably but does not synthesize click for
 those actions (D-009). System-metric buttons and About controls use `click`,
 which also supports their keyboard activation.
@@ -437,16 +436,16 @@ operator's last refresh.
 Two questions decide everything about a provider path: does the fact arrive
 without asking, and who holds the credential.
 
-|        | Passive, every 2 s                                                                               | On an explicit refresh                                                                                                                                  | Credential custody                                                                         |
+|        | Passive, every 2 s                                                                               | On a usage request                                                                                                                                  | Credential custody                                                                         |
 | ------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Claude | statusline through qmonster; Claude Code's own on-disk usage cache; identity from `.claude.json` | `GET https://api.anthropic.com/api/oauth/usage`, once per signed-in config dir                                                                          | qhud reads the existing access token for the HTTP request                                  |
+| Claude | Statusline through qmonster, Claude Code's on-disk usage cache, identity from `.claude.json` | The installed `claude` CLI handles `initialize` and `get_usage` over stdio for each signed-in configuration. | Claude Code owns the session and token renewal. |
 | Codex | pane statusline and local login identity | Query each configured login via `codex app-server`, then use `wham/accounts/check` and `wham/usage` for additional workspaces or missing readings. | The CLI manages its login. HTTP uses the saved access token. |
 | agy | CLI identity and native daemon readiness on Windows | Read the CLI listener or verified native daemon via loopback RPC. | The Windows daemon uses its local CSRF token. The CLI listener needs none. |
 
 Three rules hold across all of them (D-014, D-016):
 
-- **Never on a timer.** The poll loop reads local files and the multiplexer.
-  Every byte that leaves the machine leaves because the operator asked.
+- **Passive by default.** The poll loop reads local files and the multiplexer.
+  When enabled on this device, `ui/auto-refresh.js` checks the latest native report and invokes the enabled providers’ usage commands about every five minutes. Each provider waits for its own in-flight request and backs off after failures. Antigravity waits for a running local service.
 - **Never run a refresh grant.** Codex refresh tokens are single-use and
   rotated; failing to persist a rotation breaks the operator's login. Claude's
   is not raced either, because racing Claude Code's own refresh is what breaks
@@ -455,19 +454,7 @@ Three rules hold across all of them (D-014, D-016):
   That is what makes token rotation and keyring-held credentials someone
   else's problem.
 
-**Claude.** The credential is read fresh per call, only the access token,
-never the refresh token beside it. The user agent is load-bearing: without a
-real `claude-code/<version>` this endpoint answers 429 with no retry hint.
-Identity comes from the config directory's own file, never from the response,
-because the response carries an account uuid and an email and is never logged.
-The environment-gated shape diagnostic reports only whether `extra_usage` and
-`spend` fields exist; it never prints their values. One refresh walks the default
-account and every registered extra config directory, records each under its
-own store key, and stays partial on partial failure: an expired extra account
-must not hide the default's numbers. A rejected body reports only a redacted
-error category and JSON position. Raw serde errors are never surfaced because
-they can quote an unexpected provider value (D-021, superseding D-019's
-diagnostic assumption).
+**Claude.** For the default profile and each distinct registered configuration, qhud starts the installed Claude Code CLI in safe mode with tools disabled. It sends the SDK control requests `initialize` and `get_usage` over stdio with no user turn. It checks the email returned by the CLI, verifies the account and organization before and after the request, and saves each successful reading under the matching configuration with its own timestamp. A rejected or cached-only response preserves the previous successful reading. The CLI manages the session and any token renewal. [Anthropic Agent SDK release notes](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md#03335)
 
 **Codex.** `codex app-server` reads rate limits over stdio in each configured home. `CODEX_HOME` applies to the child only. qhud verifies that the logged-in account and workspace stayed the same during the call. It then reads saved credentials to find additional workspaces and requires a matching response ID for each cross-workspace query. Deduplication uses the workspace ID and email when available. A per-limit pool may be absent, null or empty. Since v0.6.0 either the top-level pool or the per-model map is sufficient, and each main pool renders once.
 
@@ -564,7 +551,7 @@ truncate-in-place writer is exactly how the statusline sidefiles once produced
 torn reads.
 
 - `accounts.json` — the operator's registry, described above.
-- `fetched-usage.json` — the results of explicit refreshes: the default Claude
+- `fetched-usage.json` — the results of usage requests: the default Claude
   account, each extra Claude account keyed by its config directory, the Codex
   workspaces with their fetch time, and agy. Deleting it is always safe; the
   next refresh rebuilds it.
@@ -603,7 +590,7 @@ enforced in code and asserted by tests.
 - **Partial failure stays partial.** One provider's 401, or one expired extra
   account, never hides another's numbers.
 - **The poll loop is passive.** Local files and the multiplexer only. Network
-  and RPC live behind explicit controls and their command-line twins.
+  and RPC run through refresh commands. Each provider’s opt-in scheduler uses its existing usage command.
 - **Ownership before age.** A snapshot is only used for the account it belongs
   to.
 - **qhud does not run OAuth refresh grants.** Observation selects local
@@ -624,12 +611,12 @@ per-module test counts. Dated whole-suite evidence lives in TEST_PLAN.
 | `src-tauri/src/accounts.rs` | Local identity discovery, (account, organization) dedupe, label overlay |
 | `src-tauri/src/registry.rs` | The operator's registry, placeholder rules, dismissal writes |
 | `src-tauri/src/usage_cache.rs` | The snapshot shape, Claude's on-disk cache, lenient wire numbers, freshness |
-| `src-tauri/src/claude_usage.rs` | Claude explicit refresh, per config directory |
+| `src-tauri/src/claude_usage.rs` | Claude usage refresh, per config directory |
 | `src-tauri/src/codex_usage.rs` | Workspace discovery, scope checks, duration labels and per-home app-server reads |
 | `src-tauri/src/connections.rs` | Profile matching, dated seat validation and local readiness |
 | `src-tauri/src/reauth.rs` | Windows sign-in eligibility and registered profile command |
 | `scripts/Connect-Account.ps1` | Official provider CLI sign-in and verification before activation |
-| `src-tauri/src/provider_health.rs` | Local health and bounded explicit-refresh diagnostics |
+| `src-tauri/src/provider_health.rs` | Local health and bounded usage request diagnostics |
 | `src-tauri/src/agy_usage.rs` | agy loopback RPC and port discovery on both platforms |
 | `src-tauri/src/fetched_store.rs` | Refresh persistence, atomic writes, concurrent-write lock |
 | `src-tauri/src/frame_guard.rs` | Pixel sampling and the heal ladder (Linux) |

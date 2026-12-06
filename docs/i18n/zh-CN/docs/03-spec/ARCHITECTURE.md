@@ -9,8 +9,8 @@
 
 # 架构 — qhud
 
-> 状态：持续维护（已更新至 v0.8.4） · 日期：2026-11-25 · 负责人：chquandogong
-> 与 SPEC（必须做什么）及 DECISION_LOG（为何这样构建）配套。模块地图已更新至 v0.8.4；带日期验证保存在 TEST_PLAN。
+> 状态：持续维护（已更新至 v0.8.5） · 日期：2026-12-06 · 负责人：chquandogong
+> 与 SPEC（必须做什么）及 DECISION_LOG（为何这样构建）配套。模块地图已更新至 v0.8.5；带日期验证保存在 TEST_PLAN。
 
 <!-- qhud:anchor -->
 <a id="1-what-qhud-is-structurally"></a>
@@ -98,7 +98,7 @@ CPU、磁盘、网络和 GPU 速率需要连续观测，因此一个 `system_met
 
 Windows 的主目录优先级是有意设计的：Git-Bash 风格的 `HOME` 不得覆盖原生用户目录。配置目录顺序也是如此：已存在的 `~/.config/qhud` 继续有效，不会因迁移到 `APPDATA` 而被遗弃。
 
-核心还读取这些环境变量：用于发现 Codex CLI 的 `QHUD_CODEX_BIN`、`LOCALAPPDATA` 和 `PATH`，用于 Windows 辅助进程的 `SystemRoot`，以及只检查 Claude 响应中特定字段是否存在的 `QHUD_EXTRA_DIAG`。
+核心还读取这些环境变量：用于发现 Codex CLI 的 `QHUD_CODEX_BIN`、`LOCALAPPDATA` 和 `PATH`，用于 Windows 辅助进程的 `SystemRoot`。
 
 <!-- qhud:anchor -->
 <a id="6-frame-guard-linux-only-d-017"></a>
@@ -215,7 +215,7 @@ reset_unix, of_tokens}`；`origin` 为 `pane`、`cache` 或 `fetched`，前端�
 
 **三个独立获取状态机**，每个供应商一个，均为 idle → loading → done 或 error，各有独立错误呈现，因此一个供应商的 401 不会隐藏另一个的数字。全部刷新控件反映它们状态的并集。实时结果按配置目录**和**账户 id 匹配行；v0.6.0 加入账户 id 这一联合条件，防止刷新结果落到错误的行。
 
-**选择会原地展开行。** 对很少指向的底层窗口而言，悬停提示几乎没有机会出现，因此点击后将信息放到行内；网络只由刷新控件触发，选择行绝不发起请求。配额行与会话卡片的指针操作绑定该 webview 能可靠派发的 `pointerdown`；这些操作的 `click` 合成不可靠（D-009）。系统指标按钮和 About 控件使用 `click`，也支持键盘激活。
+**选择会原地展开行。** 对很少指向的底层窗口而言，悬停提示几乎没有机会出现，因此点击后将信息放到行内；手动刷新或开启的自动刷新会发起用量请求。配额行与会话卡片的指针操作绑定该 webview 能可靠派发的 `pointerdown`；这些操作的 `click` 合成不可靠（D-009）。系统指标按钮和 About 控件使用 `click`，也支持键盘激活。
 
 **窗口几何由自身驱动**（D-008）。合成器交互式移动和缩放对底层 XWayland 窗口不可靠，且窗口移动时 webview 的屏幕坐标会陈旧。因此 requestAnimationFrame 循环读取 Tauri 全局光标位置，直接设置位置或大小；指针事件只负责启停循环。刻意不使用窗口报告的位置和大小，因为工具包对无装饰 X11 窗口会产生一个虚构边框高度的误报。Ctrl+滚轮缩放范围为 70–160%，并持久化。XWayland 桌面层行为影响指针派发和窗口层级，但控件仍可取得键盘焦点：系统指标按钮可用 Enter 或 Space 激活，关闭 About 后焦点返回其触发按钮。
 
@@ -245,19 +245,19 @@ reset_unix, of_tokens}`；`origin` 为 `pane`、`cache` 或 `fetched`，前端�
 
 两个问题决定供应商路径的一切：数据是否无需请求就会到达，以及凭据由谁持有。
 
-| | 被动，每 2 s | 显式刷新时 | 凭据保管 |
+| | 被动，每 2 s | 用量查询时 | 凭据保管 |
 | --- | --- | --- | --- |
-| Claude | 通过 qmonster 取得状态行；Claude Code 自有磁盘用量缓存；从 `.claude.json` 取得身份 | `GET https://api.anthropic.com/api/oauth/usage`，每个已登录配置目录一次 | qhud 为 HTTP 请求读取现有 access token |
+| Claude | 通过 qmonster 取得状态行；Claude Code 自有磁盘用量缓存；从 `.claude.json` 取得身份 | 使用已安装的 `claude` CLI，对每个已登录配置通过标准输入输出发送 `initialize` 和 `get_usage` | Claude Code 管理会话和令牌续期。 |
 | Codex | 窗格状态行与本地登录身份 | 先用 `codex app-server` 查询各配置的登录，再通过 `wham/accounts/check` 和 `wham/usage` 查询其他工作区或补充缺失读数。 | CLI 管理自己的登录，HTTP 使用已保存的访问令牌。 |
 | agy | CLI 身份及 Windows 原生守护进程的就绪状态 | 通过环回 RPC 查询 CLI 监听器或经验证的原生守护进程。 | Windows 守护进程使用本机 CSRF 令牌，CLI 监听器无需令牌。 |
 
 三条规则适用于所有路径（D-014、D-016）：
 
-- **绝不用定时器触发。** 轮询只读取本地文件和多路复用器。每个离开机器的字节都源自操作者请求。
+- **默认只进行本地观测。** 轮询只读取本地文件和多路复用器。在本机开启自动刷新后，`ui/auto-refresh.js` 检查最新的本机报告，约每五分钟调用一次已启用供应商的查询命令。每个供应商分别等待上次请求完成，失败后延长重试间隔。Antigravity 会等待本地服务运行。
 - **绝不执行 refresh grant。** Codex refresh token 单次使用并轮换；未保存轮换结果会破坏操作者登录。也不与 Claude 的刷新竞争，因为与 Claude Code 自身刷新竞争同样会破坏登录。
 - **优先委托。** 供应商自身进程能够回答时，就让它回答，使令牌轮换和钥匙串凭据由供应商负责。
 
-**Claude。** 每次调用重新读取凭据，只读 access token，不读旁边的 refresh token。User-Agent 是关键条件：没有真实 `claude-code/<version>` 时，端点返回 429 且没有重试提示。身份来自配置目录自己的文件，绝不来自响应；响应包含账户 uuid 和邮箱，从不记录。格式漂移诊断环境变量也只报告 `extra_usage` 与 `spend` 字段是否存在，不输出其值。一次刷新遍历默认账户及全部注册额外配置目录，分别写入各自存储键，局部失败保持局部：额外账户过期不能隐藏默认账户数字。拒绝响应时只报告脱敏错误类别和 JSON 位置；原始 serde 错误可能引用意外的供应商值，因此不会输出（D-021，取代 D-019 的诊断假设）。
+**Claude。** qhud 为默认配置和每个不同的已注册配置以安全模式运行已安装的 Claude Code CLI，并禁用工具。它通过标准输入输出发送 SDK 控制请求 `initialize` 和 `get_usage`，不产生用户对话。qhud 检查 CLI 返回的邮箱，核对请求前后的账户和组织，将每次成功的读数和响应时间保存到对应配置中。遭到拒绝或只收到缓存数据时，该账户保留上次成功的读数和时间。Claude Code 管理会话和令牌续期。[Anthropic Agent SDK 发行说明](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md#03335)
 
 **Codex。** 各配置主目录下的 `codex app-server` 通过 stdio 返回限额。`CODEX_HOME` 仅对子进程生效。qhud 核对调用期间的登录账户及工作区保持一致，然后用保存的凭据查找其他工作区。每次跨工作区查询的响应必须带有与请求匹配的 ID。用工作区 ID 和可取得的邮箱去重。各限额映射可以缺失、为 null 或为空。自 v0.6.0 起，顶层池或各模型映射只要有一个即可，各主池仅显示一次。
 
@@ -318,7 +318,7 @@ qhud 只写该文件中的一个键，即忽略列表，使用通用 JSON 而非
 两个文件均在仓库外，因为包含账户 id；均先写临时文件再重命名，因为轮询每轮重读，原地截断写入正是状态行旁路文件曾产生撕裂读取的原因。
 
 - `accounts.json`：上述操作者注册表。
-- `fetched-usage.json`：显式刷新结果，包括默认 Claude 账户、以配置目录为键的每个额外 Claude 账户、Codex 工作区及获取时间、agy。删除始终安全，下次刷新会重建。
+- `fetched-usage.json`：用量查询结果，包括默认 Claude 账户、以配置目录为键的每个额外 Claude 账户、Codex 工作区及获取时间、agy。删除始终安全，下次刷新会重建。
 
 垃圾内容、旧 schema、缺失文件均视为空存储；忽略未知字段，因此较新版本写出的存储不会破坏旧版本。
 
@@ -338,7 +338,7 @@ qhud 不写入 qmonster 自身目录。该状态由 TUI 管理，第二个写入
 - **一个事实一个名称，一个名称一个事实**（D-011）。各处均按时长命名窗口，scope 名称端到端传递，模型独立池不能被折叠进时长相同的主池。
 - **缺失保持缺失。** 不填零，不虚构池，不为供应商未提及的模型合成 0%。
 - **局部失败保持局部。** 一个供应商的 401 或一个过期额外账户，绝不隐藏另一个账户的数字。
-- **轮询循环被动运行。** 仅本地文件及多路复用器；网络和 RPC 位于显式控件及对应命令行入口之后。
+- **轮询循环被动运行。** 仅本地文件及多路复用器；网络和 RPC 通过查询命令执行，各供应商的自动刷新也使用相应的查询命令。
 - **归属先于时间。** 快照只用于其所属账户。
 - **qhud 不执行 OAuth refresh grant。** 观测选择本地身份字段，包括 Codex ID 令牌邮箱，不向供应商发送凭据。
 
@@ -358,12 +358,12 @@ qhud 不写入 qmonster 自身目录。该状态由 TUI 管理，第二个写入
 | `src-tauri/src/accounts.rs` | 本地身份发现、（账户、组织）去重、标签覆盖 |
 | `src-tauri/src/registry.rs` | 操作者注册表、占位规则、忽略项写入 |
 | `src-tauri/src/usage_cache.rs` | 快照结构、Claude 磁盘缓存、宽容数字解析、新旧比较 |
-| `src-tauri/src/claude_usage.rs` | 按配置目录显式刷新 Claude |
+| `src-tauri/src/claude_usage.rs` | 按配置目录查询 Claude 用量 |
 | `src-tauri/src/codex_usage.rs` | 工作区发现、范围检查、时长标签及各主目录的 app-server 查询 |
 | `src-tauri/src/connections.rs` | 匹配配置、验证带日期的席位信息及本地就绪状态 |
 | `src-tauri/src/reauth.rs` | 检查 Windows 配置是否可以登录并处理已登记配置的登录命令 |
 | `scripts/Connect-Account.ps1` | 运行供应商官方 CLI，在更新连接前验证登录结果 |
-| `src-tauri/src/provider_health.rs` | 本机连接状态和显式刷新的有限诊断 |
+| `src-tauri/src/provider_health.rs` | 本机连接状态和用量查询的有限诊断 |
 | `src-tauri/src/agy_usage.rs` | 两个平台的 agy 环回 RPC 和端口发现 |
 | `src-tauri/src/fetched_store.rs` | 刷新持久化、原子写入、并发写锁 |
 | `src-tauri/src/frame_guard.rs` | 像素采样和恢复阶梯（Linux） |

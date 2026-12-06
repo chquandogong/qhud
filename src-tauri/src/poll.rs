@@ -266,7 +266,12 @@ fn attach_snapshots(payload: &mut view::Payload, active: &[(String, accounts::Ac
     // agy has no on-disk provider cache; the only snapshot is qhud's own
     // last loopback read. Legacy snapshots without an account identity
     // cannot safely be attributed after a login switch.
-    attach_agy_snapshot(payload, store.agy, default_account(active, "agy"));
+    attach_agy_snapshots(
+        payload,
+        store.agy,
+        store.agy_previous,
+        default_account(active, "agy"),
+    );
     for (provider, acct) in active {
         if provider != "claude" {
             continue;
@@ -285,6 +290,33 @@ fn attach_snapshots(payload: &mut view::Payload, active: &[(String, accounts::Ac
 /// The native Antigravity app does not maintain Gemini CLI's identity file.
 /// Retain the identity returned by its quota RPC as a dated historical row;
 /// never relabel that quota with a different CLI login found on this machine.
+fn attach_agy_snapshots(
+    payload: &mut view::Payload,
+    latest: Option<usage_cache::CachedUsage>,
+    previous: Vec<usage_cache::CachedUsage>,
+    current: Option<&accounts::AccountLabel>,
+) {
+    // Merge the current account with its pane first. A historical row may
+    // otherwise be the first provider row and receive another account's data.
+    let (current_rows, saved_rows): (Vec<_>, _) = latest
+        .into_iter()
+        .chain(previous)
+        .partition(|snapshot| agy_matches(snapshot, current));
+    for row in current_rows.into_iter().chain(saved_rows) {
+        attach_agy_snapshot(payload, Some(row), current);
+    }
+}
+
+fn agy_matches(
+    snapshot: &usage_cache::CachedUsage,
+    current: Option<&accounts::AccountLabel>,
+) -> bool {
+    current
+        .and_then(|a| a.account_id.as_deref().or(a.email.as_deref()))
+        .zip(snapshot.account_id.as_deref())
+        .is_some_and(|(left, right)| !left.is_empty() && left.eq_ignore_ascii_case(right))
+}
+
 fn attach_agy_snapshot(
     payload: &mut view::Payload,
     snapshot: Option<usage_cache::CachedUsage>,
@@ -294,7 +326,7 @@ fn attach_agy_snapshot(
     let Some(identity) = snapshot.account_id.as_deref().filter(|id| !id.is_empty()) else {
         return;
     };
-    if current.and_then(|a| a.account_id.as_deref().or(a.email.as_deref())) == Some(identity) {
+    if agy_matches(&snapshot, current) {
         view::attach_usage_cache(payload, "agy", Some(&snapshot), "fetched");
         return;
     }
@@ -647,6 +679,38 @@ mod tests {
     }
 
     #[test]
+    fn last_observed_antigravity_accounts_keep_separate_gauges_and_clocks() {
+        let mut payload = local_payload();
+        let cli = account("older@example.test", None);
+        attach_agy_snapshots(
+            &mut payload,
+            Some(snapshot(Some("new@example.test"), 200, 71)),
+            vec![snapshot(Some("OLDER@EXAMPLE.TEST"), 100, 12)],
+            Some(&cli),
+        );
+        view::attach_accounts(&mut payload, &[("agy".into(), cli)]);
+        assert_eq!(payload.quotas.len(), 2);
+        let rows: Vec<_> = payload
+            .quotas
+            .iter()
+            .map(|row| {
+                (
+                    row.account.as_ref().unwrap().account_id.as_deref(),
+                    row.cache_fetched_at_ms,
+                    row.h5.as_ref().unwrap().pct,
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (Some("older@example.test"), Some(100), 12),
+                (Some("new@example.test"), Some(200), 71)
+            ]
+        );
+    }
+
+    #[test]
     fn native_antigravity_snapshot_is_not_relabelled_with_gemini_cli_login() {
         let mut payload = local_payload();
         let cli = account("different-cli-account", None);
@@ -695,6 +759,7 @@ mod tests {
             fetched_at_ms: 200,
             workspaces: vec![crate::codex_usage::WorkspaceUsage {
                 email: None,
+                fetched_at_ms: None,
                 reset_credits: None,
                 account_id: "workspace-a".into(),
                 name: Some("Previous workspace".into()),

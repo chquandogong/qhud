@@ -33,27 +33,6 @@ pub enum FetchErrorKind {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct FetchError {
-    pub kind: FetchErrorKind,
-    pub message: String,
-}
-
-impl FetchError {
-    pub fn new(kind: FetchErrorKind, message: impl Into<String>) -> Self {
-        Self {
-            kind,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for FetchError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct ProviderHealth {
     pub provider: &'static str,
     pub state: HealthState,
@@ -307,10 +286,7 @@ pub fn claude_auth_metadata(body: &str) -> Option<AuthMetadata> {
             .get("accessToken")
             .and_then(|t| t.as_str())
             .is_some_and(|t| !t.is_empty()),
-        expires_at_ms: oauth
-            .get("expiresAt")
-            .and_then(|v| v.as_u64())
-            .filter(|v| *v > 0),
+        expires_at_ms: oauth.get("expiresAt").and_then(|v| v.as_u64()),
     })
 }
 
@@ -390,6 +366,12 @@ mod tests {
             }
         );
         assert!(!format!("{m:?}").contains("canary"));
+        assert_eq!(
+            claude_auth_metadata(r#"{"claudeAiOauth":{"accessToken":"fixture","expiresAt":0}}"#)
+                .unwrap()
+                .expires_at_ms,
+            Some(0)
+        );
         assert!(claude_auth_metadata("not json").is_none());
         assert!(
             !claude_auth_metadata(r#"{"claudeAiOauth":{"accessToken":""}}"#)

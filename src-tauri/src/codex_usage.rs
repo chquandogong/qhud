@@ -1,15 +1,11 @@
-//! On-demand Codex usage, per workspace.
-//!
-//! Deliberately **not** part of the poll loop. This is the only code in
-//! qhud that leaves the machine, so it runs when the operator explicitly
-//! asks for it (a click), never on a timer. That keeps the widget's
-//! steady state exactly as passive as before.
+//! Codex usage, per workspace. The widget invokes this for manual refresh
+//! and when the operator enables periodic Codex refresh. The local poll
+//! loop itself only reads snapshots and connection metadata.
 //!
 //! It also never runs the refresh grant. Codex refresh tokens are
 //! single-use and rotated: refreshing and failing to persist the rotation
-//! breaks the operator's `codex login`. We read whatever `access_token`
-//! is on disk — Codex keeps it fresh for ~10 days on its own — and on 401
-//! we say "run codex login" instead of trying to be clever.
+//! breaks the operator's `codex login`. Codex handles its own credential
+//! renewal. The HTTP fallback only reads the access token already on disk.
 //!
 //! One ChatGPT login can own several workspaces (a personal one and a
 //! business one). They share the token and are selected by the
@@ -42,6 +38,10 @@ pub struct UsageWindow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct WorkspaceUsage {
     pub account_id: String,
+    /// Time this member/workspace's quota was successfully read. Stores made
+    /// by older versions use the surrounding batch's timestamp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetched_at_ms: Option<u64>,
     /// Login email from this source's local ID token. It is display metadata,
     /// and also prevents two known users in one workspace being coalesced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,7 +77,7 @@ pub fn workspace_snapshot(
 ) -> crate::usage_cache::CachedUsage {
     use crate::usage_cache::{CachedUsage, CachedWindow, ScopedLimit};
     let mut cu = CachedUsage {
-        fetched_at_ms,
+        fetched_at_ms: ws.fetched_at_ms.unwrap_or(fetched_at_ms),
         account_id: Some(ws.account_id.clone()),
         org_id: None,
         plan_name: None,
@@ -256,6 +256,7 @@ pub fn parse_usage(account_id: &str, body: &str) -> Option<WorkspaceUsage> {
     );
     Some(WorkspaceUsage {
         account_id: account_id.to_string(),
+        fetched_at_ms: None,
         email: None,
         name: None,
         plan_type: parsed.plan_type,
@@ -397,6 +398,7 @@ pub fn parse_app_server_rate_limits(line: &str, account_id: &str) -> Option<Work
         .collect();
     Some(WorkspaceUsage {
         account_id: account_id.to_string(),
+        fetched_at_ms: None,
         email: None,
         name: None,
         plan_type,
@@ -542,6 +544,13 @@ fn app_server_command(
 /// Each registered home keeps its own login. CODEX_HOME is set on this child
 /// only, so observing another account never switches the user's active login.
 pub async fn fetch_via_app_server_at(home: &std::path::Path) -> Result<WorkspaceUsage, String> {
+    fetch_for_members(home, &[]).await
+}
+
+async fn fetch_for_members(
+    home: &std::path::Path,
+    members: &[String],
+) -> Result<WorkspaceUsage, String> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     // The workspace this login is scoped to, for labelling — an identity
@@ -550,6 +559,9 @@ pub async fn fetch_via_app_server_at(home: &std::path::Path) -> Result<Workspace
         .ok()
         .and_then(|s| crate::accounts::codex_account(&s))
         .ok_or("no Codex auth.json identity — run `codex login`")?;
+    if !member_allowed(members, account.email.as_deref()) {
+        return Err("Codex profile is signed in to a different account".into());
+    }
     let account_id = account
         .account_id
         .as_deref()
@@ -605,12 +617,8 @@ pub async fn fetch_via_app_server_at(home: &std::path::Path) -> Result<Workspace
                 usage.email = account.email.clone();
                 return Ok(usage);
             }
-            // An explicit RPC error for our request id is a real answer too.
-            if line.contains("\"id\":2") && line.contains("\"error\"") {
-                // RPC error payloads can include account-scoped data. Keep the
-                // diagnostic useful without copying the server response into
-                // stderr or the UI error surface.
-                return Err("app-server returned an RPC error".to_string());
+            if let Some(error) = app_server_error(&line) {
+                return Err(error.to_string());
             }
         }
         Err("app-server closed without answering".to_string())
@@ -620,6 +628,27 @@ pub async fn fetch_via_app_server_at(home: &std::path::Path) -> Result<Workspace
         .unwrap_or_else(|_| Err("app-server timed out after 25s".into()));
     let _ = child.kill().await;
     out
+}
+
+/// Return only a bounded diagnostic for our rate-limit read. The original RPC
+/// error may contain account-scoped details.
+fn app_server_error(line: &str) -> Option<&'static str> {
+    let reply: serde_json::Value = serde_json::from_str(line).ok()?;
+    if reply["id"].as_u64() != Some(2) {
+        return None;
+    }
+    let error = reply.get("error")?.as_object()?;
+    let message = error.get("message").and_then(|v| v.as_str()).unwrap_or("");
+    let rate_limited = error.get("code").and_then(|v| v.as_u64()) == Some(429)
+        || message
+            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            .any(|s| s == "429")
+        || message.to_ascii_lowercase().contains("too many requests");
+    Some(if rate_limited {
+        RATE_LIMITED
+    } else {
+        "app-server returned an RPC error"
+    })
 }
 // `accounts/check` answers with an ARRAY of workspace entries, each carrying
 // its own `id` and `plan_type`, with `structure: "workspace"`. It is NOT a map
@@ -677,20 +706,60 @@ pub fn same_login_workspace(
         }
 }
 
-fn configured_homes() -> Vec<(std::path::PathBuf, bool)> {
+struct CodexHome {
+    path: std::path::PathBuf,
+    active: bool,
+    members: Vec<String>,
+}
+
+fn member_allowed(members: &[String], email: Option<&str>) -> bool {
+    members.is_empty()
+        || email.is_some_and(|email| {
+            !email.trim().is_empty()
+                && members
+                    .iter()
+                    .any(|member| member.trim().eq_ignore_ascii_case(email.trim()))
+        })
+}
+
+fn configured_homes() -> Vec<CodexHome> {
     let Some(default_dir) = crate::paths::codex_home() else {
         return Vec::new();
     };
     let resolved = |path: std::path::PathBuf| path.canonicalize().unwrap_or(path);
-    let mut dirs = vec![(resolved(default_dir), true)];
+    let mut dirs = vec![CodexHome {
+        path: resolved(default_dir),
+        active: true,
+        members: Vec::new(),
+    }];
     if let Some(home) = crate::paths::home_dir() {
         let home_str = home.to_string_lossy().to_string();
-        for d in crate::registry::load().codex_homes {
+        let registry = crate::registry::load();
+        for d in registry.codex_homes {
             let dir = resolved(std::path::PathBuf::from(crate::registry::expand_tilde(
                 &d, &home_str,
             )));
-            if !dirs.iter().any(|(known, _)| *known == dir) {
-                dirs.push((dir, false));
+            if !dirs
+                .iter()
+                .any(|known| crate::connections::same_directory(&known.path, &dir))
+            {
+                let members = registry
+                    .profiles
+                    .iter()
+                    .filter(|p| {
+                        p.provider == "codex"
+                            && crate::connections::same_directory(
+                                &dir,
+                                &crate::connections::profile_directory(p),
+                            )
+                    })
+                    .map(|p| p.email.clone())
+                    .collect();
+                dirs.push(CodexHome {
+                    path: dir,
+                    active: false,
+                    members,
+                });
             }
         }
     }
@@ -707,10 +776,10 @@ struct AuthSource {
 
 /// Read fresh after the CLI has had a chance to renew its own login. The
 /// refresh token is never selected, copied, persisted, or sent by qhud.
-fn read_all_auth() -> Vec<AuthSource> {
+fn read_all_auth(homes: &[CodexHome]) -> Vec<AuthSource> {
     let mut out: Vec<AuthSource> = Vec::new();
-    for (dir, default_home) in configured_homes() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+    for home in homes {
+        let Ok(entries) = std::fs::read_dir(&home.path) else {
             continue;
         };
         let mut paths: Vec<std::path::PathBuf> = entries
@@ -741,6 +810,7 @@ fn read_all_auth() -> Vec<AuthSource> {
             if let Some(tok) = tok
                 && let Some(account) = account
                 && let Some(id) = account.account_id
+                && member_allowed(&home.members, account.email.as_deref())
                 && !out.iter().any(|known| {
                     same_login_workspace(
                         &id,
@@ -754,7 +824,7 @@ fn read_all_auth() -> Vec<AuthSource> {
                     token: tok.to_string(),
                     account_id: id,
                     email: account.email,
-                    active: default_home
+                    active: home.active
                         && path.file_name().and_then(|n| n.to_str()) == Some("auth.json"),
                 });
             }
@@ -801,6 +871,9 @@ async fn get(
         .await
         .map_err(|e| crate::diag::failure("Codex request", crate::diag::reqwest(&e)))?;
     let status = resp.status();
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(RATE_LIMITED.into());
+    }
     if status == reqwest::StatusCode::UNAUTHORIZED {
         // Deliberately NOT refreshing: Codex refresh tokens are single-use
         // and rotated, and a failed write-back breaks `codex login`.
@@ -818,57 +891,90 @@ async fn get(
         .map_err(|e| crate::diag::failure("Codex response read", crate::diag::reqwest(&e)))
 }
 
-/// Fetches usage for every workspace the signed-in Codex login owns.
-///
-/// One network round per workspace plus one to enumerate them. Invoked
-/// from an explicit operator gesture only — never from the poll loop.
-pub async fn fetch_all_workspaces() -> Result<Vec<WorkspaceUsage>, String> {
+const RATE_LIMITED: &str = "Codex usage returned HTTP 429 (rate limited)";
+
+#[derive(Default)]
+pub struct WorkspaceRefresh {
+    pub rows: Vec<WorkspaceUsage>,
+    /// Current credential identities and server-enumerated workspaces. These
+    /// bound the old rows a partial refresh may keep across a login change.
+    pub targets: Vec<(String, Option<String>)>,
+    pub rate_limited: bool,
+}
+
+impl WorkspaceRefresh {
+    fn target(&mut self, id: &str, email: Option<&str>) -> bool {
+        if self.targets.iter().any(|(known_id, known_email)| {
+            same_login_workspace(id, email, known_id, known_email.as_deref())
+        }) {
+            return false;
+        }
+        self.targets.push((id.to_owned(), email.map(str::to_owned)));
+        true
+    }
+
+    fn succeeded(&mut self, mut row: WorkspaceUsage) {
+        row.fetched_at_ms = Some(crate::view::now_ms());
+        self.rows.push(row);
+    }
+
+    fn finish(self, last_err: Option<String>) -> Result<Self, String> {
+        if self.rows.is_empty() {
+            return Err(if self.rate_limited {
+                RATE_LIMITED.into()
+            } else {
+                last_err.unwrap_or_else(|| "no workspace returned usage".into())
+            });
+        }
+        Ok(self)
+    }
+}
+
+/// Fetches quotas for the known logins without starting an interactive login.
+pub async fn fetch_all_workspaces() -> Result<WorkspaceRefresh, String> {
     // Every registered home delegates to the provider-owned app-server. The
     // child receives that home only; no process-global environment or default
     // login is changed. Duplicate logins do not race their token rotation.
-    let mut out: Vec<WorkspaceUsage> = Vec::new();
-    let mut attempted: Vec<(String, Option<String>)> = Vec::new();
+    let mut batch = WorkspaceRefresh::default();
     let mut last_err = None;
-    for (home, active) in configured_homes() {
-        let account = std::fs::read_to_string(home.join("auth.json"))
+    let homes = configured_homes();
+    for home in &homes {
+        let account = std::fs::read_to_string(home.path.join("auth.json"))
             .ok()
             .and_then(|body| crate::accounts::codex_account(&body));
         let Some(account) = account else { continue };
         let Some(id) = account.account_id else {
             continue;
         };
-        if attempted.iter().any(|(known_id, known_email)| {
-            same_login_workspace(
-                &id,
-                account.email.as_deref(),
-                known_id,
-                known_email.as_deref(),
-            )
-        }) {
+        if !member_allowed(&home.members, account.email.as_deref())
+            || !batch.target(&id, account.email.as_deref())
+            || batch.rate_limited
+        {
             continue;
         }
-        attempted.push((id, account.email));
-        match fetch_via_app_server_at(&home).await {
+        match fetch_for_members(&home.path, &home.members).await {
             Ok(mut usage) => {
-                usage.active = active;
-                out.push(usage);
+                usage.active = home.active;
+                batch.succeeded(usage);
             }
             Err(error) => {
                 eprintln!("qhud: codex configured app-server unavailable: {error}");
+                batch.rate_limited = error == RATE_LIMITED;
                 last_err = Some(error);
             }
         }
     }
     // Read credentials after all provider-owned rotations, never before.
-    let creds = read_all_auth();
+    let creds = read_all_auth(&homes);
+    for credential in &creds {
+        batch.target(&credential.account_id, credential.email.as_deref());
+    }
     if creds.is_empty() {
-        return if out.is_empty() {
-            Err(last_err.unwrap_or_else(|| {
-                "no usable Codex auth.json* credential — run `codex login`".into()
-            }))
-        } else {
-            Ok(out)
-        };
+        return batch.finish(
+            last_err.or_else(|| {
+                Some("no usable Codex auth.json* credential — run `codex login`".into())
+            }),
+        );
     }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
@@ -877,6 +983,9 @@ pub async fn fetch_all_workspaces() -> Result<Vec<WorkspaceUsage>, String> {
 
     eprintln!("qhud: codex credentials found: {}", creds.len());
     for credential in creds {
+        if batch.rate_limited {
+            break;
+        }
         let mut candidates = match get(
             &client,
             ACCOUNTS_URL,
@@ -886,6 +995,10 @@ pub async fn fetch_all_workspaces() -> Result<Vec<WorkspaceUsage>, String> {
         .await
         {
             Ok(body) => parse_accounts(&body),
+            Err(error) if error == RATE_LIMITED => {
+                batch.rate_limited = true;
+                break;
+            }
             Err(_) => Vec::new(),
         };
         if !candidates
@@ -894,8 +1007,11 @@ pub async fn fetch_all_workspaces() -> Result<Vec<WorkspaceUsage>, String> {
         {
             candidates.insert(0, (credential.account_id.clone(), None, None));
         }
+        for (id, _, _) in &candidates {
+            batch.target(id, credential.email.as_deref());
+        }
         for (id, name, plan) in candidates {
-            if let Some(existing) = out.iter_mut().find(|usage| {
+            if let Some(existing) = batch.rows.iter_mut().find(|usage| {
                 same_login_workspace(
                     &usage.account_id,
                     usage.email.as_deref(),
@@ -921,7 +1037,7 @@ pub async fn fetch_all_workspaces() -> Result<Vec<WorkspaceUsage>, String> {
                             usage.plan_type = plan;
                         }
                         usage.active = credential.active && own_workspace;
-                        out.push(usage);
+                        batch.succeeded(usage);
                     }
                     None => {
                         eprintln!(
@@ -934,19 +1050,88 @@ pub async fn fetch_all_workspaces() -> Result<Vec<WorkspaceUsage>, String> {
                 },
                 Err(error) => {
                     eprintln!("qhud: codex configured workspace unavailable: {error}");
+                    if error == RATE_LIMITED {
+                        batch.rate_limited = true;
+                        break;
+                    }
                     last_err = Some(error);
                 }
             }
         }
     }
-    if out.is_empty() {
-        return Err(last_err.unwrap_or_else(|| "no workspace returned usage".into()));
-    }
-    Ok(out)
+    batch.finish(last_err)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partial_rate_limit_preserves_success_and_stops_the_next_attempt() {
+        assert_eq!(
+            app_server_error(
+                r#"{"id": 2, "error":{"code":-32603,"message":"HTTP 429 account-private"}}"#
+            ),
+            Some(RATE_LIMITED)
+        );
+        assert_eq!(app_server_error(r#"{"id": 1, "error":{"code":429}}"#), None);
+        assert_eq!(
+            app_server_error(
+                r#"{"id": 2, "error":{"code":-32603,"message":"failed to fetch rate limits"}}"#
+            ),
+            Some("app-server returned an RPC error")
+        );
+        let mut batch = WorkspaceRefresh {
+            rate_limited: true,
+            ..Default::default()
+        };
+        batch.succeeded(WorkspaceUsage::default());
+        let partial = batch.finish(None).unwrap();
+        assert!(partial.rate_limited);
+        assert!(partial.rows[0].fetched_at_ms.is_some());
+        assert_eq!(
+            WorkspaceRefresh {
+                rate_limited: true,
+                ..Default::default()
+            }
+            .finish(Some("login required".into()))
+            .err()
+            .as_deref(),
+            Some(RATE_LIMITED)
+        );
+    }
+
+    #[test]
+    fn isolated_home_rejects_an_unregistered_member_before_any_request() {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+        let path = std::env::temp_dir().join(format!("qhud-codex-members-{}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        let home = CodexHome {
+            path: path.clone(),
+            active: false,
+            members: vec!["owner@example.test".into(), "alias@example.test".into()],
+        };
+        let auth = |email: &str| {
+            let claims = URL_SAFE_NO_PAD.encode(serde_json::json!({ "email": email }).to_string());
+            serde_json::json!({"tokens":{"id_token":format!("h.{claims}.s"),"account_id":"shared-team","access_token":"synthetic"}}).to_string()
+        };
+        let live = path.join("auth.json");
+        let backup = path.join("auth.json.previous");
+        std::fs::write(&live, auth("other@example.test")).unwrap();
+        std::fs::write(&backup, auth("Alias@Example.Test")).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        assert_eq!(
+            runtime
+                .block_on(fetch_for_members(&path, &home.members))
+                .unwrap_err(),
+            "Codex profile is signed in to a different account"
+        );
+        let sources = read_all_auth(&[home]);
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].email.as_deref(), Some("Alias@Example.Test"));
+        std::fs::remove_file(live).unwrap();
+        std::fs::remove_file(backup).unwrap();
+        std::fs::remove_dir(path).unwrap();
+    }
 
     #[test]
     fn two_logins_in_the_same_workspace_keep_separate_seat_readings() {

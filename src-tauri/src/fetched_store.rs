@@ -14,7 +14,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::codex_usage::WorkspaceUsage;
+use crate::codex_usage::{WorkspaceRefresh, WorkspaceUsage, same_login_workspace};
 use crate::usage_cache::CachedUsage;
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -38,6 +38,9 @@ pub struct FetchedStore {
     /// gemini pool on the primary windows, other pools scoped).
     #[serde(default)]
     pub agy: Option<CachedUsage>,
+    /// Last confirmed usage for other Antigravity accounts seen on this device.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agy_previous: Vec<CachedUsage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,17 +129,88 @@ pub fn record_claude_extra(config_dir: &str, usage: &CachedUsage) {
     });
 }
 
-pub fn record_agy(usage: &CachedUsage) {
-    record(|s| s.agy = Some(usage.clone()));
+pub fn record_agy(rows: &[CachedUsage]) {
+    record(|store| {
+        for usage in rows {
+            merge_agy(store, usage);
+        }
+    });
 }
 
-pub fn record_codex(workspaces: &[WorkspaceUsage], fetched_at_ms: u64) {
-    record(|s| {
-        s.codex = Some(CodexFetched {
-            fetched_at_ms,
-            workspaces: workspaces.to_vec(),
+fn merge_agy(store: &mut FetchedStore, usage: &CachedUsage) {
+    let Some(owner) = usage.account_id.as_deref().filter(|id| !id.is_empty()) else {
+        return;
+    };
+    let latest = store
+        .agy
+        .iter()
+        .chain(&store.agy_previous)
+        .filter(|row| {
+            row.account_id
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(owner))
         })
+        .map(|row| row.fetched_at_ms)
+        .max();
+    if latest.is_some_and(|at| at > usage.fetched_at_ms) {
+        return;
+    }
+    store.agy_previous.retain(|row| {
+        row.account_id
+            .as_deref()
+            .is_some_and(|id| !id.eq_ignore_ascii_case(owner))
     });
+    if let Some(previous) = store.agy.replace(usage.clone())
+        && previous
+            .account_id
+            .as_deref()
+            .is_some_and(|id| !id.is_empty() && !id.eq_ignore_ascii_case(owner))
+    {
+        store.agy_previous.push(previous);
+    }
+}
+
+pub fn record_codex(refresh: &WorkspaceRefresh, fetched_at_ms: u64) {
+    record(|s| s.codex = Some(merge_codex(s.codex.take(), refresh, fetched_at_ms)));
+}
+
+fn merge_codex(
+    previous: Option<CodexFetched>,
+    refresh: &WorkspaceRefresh,
+    fetched_at_ms: u64,
+) -> CodexFetched {
+    let mut workspaces = refresh.rows.clone();
+    if let Some(previous) = previous {
+        for mut old in previous.workspaces {
+            // A shared team ID alone does not identify a member's quota.
+            let Some(email) = old
+                .email
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+            else {
+                continue;
+            };
+            let matches = |id: &str, member: Option<&str>| {
+                same_login_workspace(&old.account_id, Some(email), id, member)
+            };
+            if refresh
+                .targets
+                .iter()
+                .any(|(id, member)| matches(id, member.as_deref()))
+                && !workspaces
+                    .iter()
+                    .any(|ws| matches(&ws.account_id, ws.email.as_deref()))
+            {
+                old.fetched_at_ms.get_or_insert(previous.fetched_at_ms);
+                old.active = false; // poll re-evaluates ownership against the current login
+                workspaces.push(old);
+            }
+        }
+    }
+    CodexFetched {
+        fetched_at_ms,
+        workspaces,
+    }
 }
 
 #[cfg(test)]
@@ -165,6 +239,7 @@ mod tests {
                 fetched_at_ms: 43,
                 workspaces: vec![WorkspaceUsage {
                     email: None,
+                    fetched_at_ms: None,
                     reset_credits: None,
                     account_id: "ws-1".into(),
                     name: Some("Personal".into()),
@@ -181,7 +256,73 @@ mod tests {
             }),
             claude_extras: std::collections::BTreeMap::new(),
             agy: None,
+            agy_previous: Vec::new(),
         }
+    }
+
+    #[test]
+    fn each_antigravity_account_keeps_its_actual_response_time_after_switches() {
+        let mut store = sample();
+        let mut first = store.claude.clone().unwrap();
+        first.account_id = Some("one@example.test".into());
+        let mut second = first.clone();
+        second.account_id = Some("two@example.test".into());
+        second.fetched_at_ms += 1;
+        store.agy = Some(first.clone()); // previous single-account store format
+        merge_agy(&mut store, &second);
+        assert_eq!(store.agy_previous, vec![first.clone()]);
+        let mut later = first.clone();
+        later.account_id = Some("ONE@example.test".into());
+        later.fetched_at_ms += 10;
+        merge_agy(&mut store, &later);
+        merge_agy(&mut store, &first);
+        assert_eq!(store.agy, Some(later));
+        assert_eq!(store.agy_previous, vec![second]);
+        first.account_id = None;
+        let previous_store = store.clone();
+        merge_agy(&mut store, &first);
+        assert_eq!(store, previous_store);
+    }
+
+    #[test]
+    fn partial_codex_refresh_keeps_only_targeted_seats_with_their_own_success_times() {
+        let row = |id: &str, email: Option<&str>, fetched_at_ms| WorkspaceUsage {
+            account_id: id.into(),
+            email: email.map(str::to_owned),
+            fetched_at_ms,
+            active: true,
+            ..Default::default()
+        };
+        let current = row("personal", Some("a@example.test"), Some(99));
+        let batch = WorkspaceRefresh {
+            rows: vec![current.clone()],
+            targets: vec![
+                ("personal".into(), Some("a@example.test".into())),
+                ("team".into(), Some("A@EXAMPLE.TEST".into())),
+            ],
+            rate_limited: true,
+        };
+        let saved = CodexFetched {
+            fetched_at_ms: 50,
+            workspaces: vec![
+                row("personal", Some("a@example.test"), Some(12)),
+                row("team", Some("a@example.test"), None), // older store with a batch timestamp
+                row("team", Some("b@example.test"), Some(14)),
+                row("team", None, None),
+            ],
+        };
+        let once = merge_codex(Some(saved), &batch, 100);
+        let twice = merge_codex(Some(once), &batch, 110);
+        assert_eq!(twice.workspaces.len(), 2);
+        assert_eq!(twice.workspaces[0], current);
+        let old = &twice.workspaces[1];
+        assert_eq!(old.email.as_deref(), Some("a@example.test"));
+        assert!(!old.active);
+        assert_eq!(old.fetched_at_ms, Some(50));
+        assert_eq!(
+            crate::codex_usage::workspace_snapshot(old, twice.fetched_at_ms).fetched_at_ms,
+            50
+        );
     }
 
     #[test]

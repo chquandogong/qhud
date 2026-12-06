@@ -213,7 +213,8 @@ exit $result.exitCode
         [IO.File]::WriteAllText($script:ResolvedRegistryPath, $BeforeAmbiguity, $Utf8)
         $Cases = @(
             @{ profile=$Shared[0]; initial='expired' }, @{ profile=$Team; initial='expired' },
-            @{ profile=$Ordinary; initial='expired' }, @{ profile=$Requested; initial='missing' },
+            @{ profile=$Ordinary; initial='expired' }, @{ profile=$Ordinary; initial='revoked' },
+            @{ profile=$Requested; initial='missing' },
             @{ profile=$Requested; initial='wrong_account' }
         )
         foreach ($Scenario in $Cases) {
@@ -240,7 +241,11 @@ exit $result.exitCode
                         $Config.oauthAccount.organizationUuid = $OtherId
                         $Expires = 4102444800000
                     }
-                    Write-TestJson $AuthPath @{ keepCredentialSetting='original'; claudeAiOauth=@{accessToken='fixture-old'; expiresAt=$Expires} }
+                    $OldCredential = @{ keepCredentialSetting='original' }
+                    if ($Scenario.initial -ne 'revoked') {
+                        $OldCredential.claudeAiOauth = @{accessToken='fixture-old'; expiresAt=$Expires}
+                    }
+                    Write-TestJson $AuthPath $OldCredential
                 }
                 Write-TestJson $ConfigPath $Config
             } else {
