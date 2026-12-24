@@ -209,6 +209,8 @@ test("one current set of Antigravity gauges and expandable older account reading
 });
 
 test("visible organization labels distinguish personal and team without inferring an unknown plan", () => {
+  assert.equal(identities.accountScope("codex", "self_serve_business_prolite"), "team");
+  assert.equal(identities.accountScope("codex", "prolite"), "personal");
   assert.equal(identities.organizationLabel("claude", { org_type: "claude_max" }), "개인");
   assert.equal(identities.organizationLabel("claude", { org_type: "claude_team", org: "Example" }), "팀 · Example");
   assert.equal(identities.organizationLabel("claude", { org_type: "future_type" }), "");

@@ -84,15 +84,15 @@ qhud는 여러 명령행 인터페이스에 흩어진 계정 할당량과 세션
 
 ## 설치
 
-**현재 릴리스: [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6).**
+**현재 릴리스: [v0.8.7](https://github.com/chquandogong/qhud/releases/tag/v0.8.7).**
 두 플랫폼의 빌드/테스트 작업을 통과해야 공개합니다. 각 아카이브에는 SHA-256 파일이 있습니다.
 
 | 다운로드 | 검증 |
 | --- | --- |
-| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip.sha256) |
-| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz.sha256) |
+| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-windows-x86_64.zip.sha256) |
+| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-linux-x86_64.tar.gz.sha256) |
 
-v0.8.6에서는 Windows에서 Antigravity 앱을 닫아도 ⟳를 눌러 한도를 확인할 수 있습니다. 수동 조회값과 확인 시각을 한 번 표시하며, 이전에 이메일을 확인한 계정의 사용량은 기록을 펼쳐 볼 수 있습니다. [v0.8.6 릴리스 노트](docs/i18n/ko/docs/05-ops/releases/v0.8.6.md)
+Codex Business 팀 워크스페이스의 사용량과 연결 상태를 한 줄로 표시합니다. 개인 Free 사용량은 별도로 유지합니다. [v0.8.7 릴리스 노트](docs/i18n/ko/docs/05-ops/releases/v0.8.7.md)
 
 현재 release workflow로 게시한 아카이브는 GitHub 빌드 출처 증명도 제공합니다. GitHub CLI에서 실제 다운로드한 아카이브 경로를 사용해 확인하세요. `.sha256` 파일이 아닌 아카이브 자체를 검증합니다.
 
@@ -111,9 +111,9 @@ ZIP을 풀고 버전 디렉터리 안의 `qhud.exe`를 실행합니다. Microsof
 아카이브와 SHA-256 파일을 같은 디렉터리에 다운로드한 뒤 실행합니다.
 
 ```sh
-sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.7-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.7-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.7-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 

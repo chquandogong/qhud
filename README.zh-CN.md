@@ -84,14 +84,14 @@ qhud 将分散在各个命令行界面的账户配额和会话状态集中到小
 
 ## 安装
 
-**当前版本：[v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6)。** 两平台构建/测试均为发布门槛，每份压缩包都有 SHA-256 文件。
+**当前版本：[v0.8.7](https://github.com/chquandogong/qhud/releases/tag/v0.8.7)。** 两平台构建/测试均为发布门槛，每份压缩包都有 SHA-256 文件。
 
 | 下载 | 校验 |
 | --- | --- |
-| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip.sha256) |
-| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz.sha256) |
+| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-windows-x86_64.zip.sha256) |
+| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-linux-x86_64.tar.gz.sha256) |
 
-在 v0.8.6 中，关闭 Windows 版 Antigravity 后，仍可点击 ⟳ 查询配额。小组件仅显示一组手动查询结果及其确认时间。展开历史记录即可查看此前已确认邮箱的用量。 [v0.8.6 发布说明](docs/i18n/zh-CN/docs/05-ops/releases/v0.8.6.md)
+Codex Business 团队工作区的用量和连接状态现在合并为一行。个人 Free 用量仍单独显示。 [v0.8.7 发布说明](docs/i18n/zh-CN/docs/05-ops/releases/v0.8.7.md)
 
 当前 release workflow 发布的压缩包还带 GitHub 构建来源证明。使用 GitHub CLI 时，将文件名替换为实际下载的压缩包路径；验证压缩包本身，而非其 `.sha256` 配套文件。
 
@@ -110,9 +110,9 @@ v0.7.2 之后的发布还包含 CycloneDX SBOM `qhud-vX.Y.Z-sbom.cdx.json`、其
 将压缩包及 SHA-256 文件下载到同一目录后：
 
 ```sh
-sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.7-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.7-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.7-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 

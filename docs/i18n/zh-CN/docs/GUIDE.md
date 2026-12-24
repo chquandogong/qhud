@@ -23,20 +23,20 @@
 | Windows x64 | 解压 ZIP，运行解压目录内的 `qhud.exe`。 | Microsoft Edge WebView2 Runtime。见 [Windows 设置](05-ops/WINDOWS.md)。 |
 | Linux x86_64 | 解压 tarball，安装版本目录内的二进制。 | GTK/WebKitGTK；参考系统为 Ubuntu 24.04。见 [Linux 运维](05-ops/RUNBOOK.md)。 |
 
-Linux v0.8.6 下载两个文件后：
+Linux v0.8.7 下载两个文件后：
 
 ```sh
-sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.7-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.7-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.7-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 Windows 下载后，将显示的摘要与 `.sha256` 文件比较：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.6-windows-x86_64.zip
-Get-Content .\qhud-v0.8.6-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.7-windows-x86_64.zip
+Get-Content .\qhud-v0.8.7-windows-x86_64.zip.sha256
 ```
 
 当前 release workflow 发布的压缩包还带 GitHub 构建来源证明。安装 GitHub CLI，将文件名替换为实际下载文件，验证压缩包本身而非 `.sha256` 配套文件：
@@ -260,6 +260,8 @@ Codex 会自动显示本地 `auth.json` ID 令牌中的邮箱。这只是尽力�
 <a id="more-than-one-account"></a>
 
 ## 多个账户
+
+Codex Business 团队工作区的用量和连接状态现在合并为一行。个人 Free 用量仍单独显示。 当 Codex 返回 `self_serve_business_prolite` 时，qhud 将团队连接与相应的用量行关联。此前，已保存的 Premium 席位可能在用量行和连接状态行中各显示一次。只有邮箱和工作区 ID 均匹配时才显示保存的席位。
 
 让每个额外账户在自己的供应商目录保持登录，然后用 `claude_config_dirs` 或 `codex_homes` 注册目录。
 

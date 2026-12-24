@@ -10,6 +10,11 @@ All notable changes to qhud. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+## [0.8.7] — 2026-12-25
+
+- Codex Business now shows one row for a connected team workspace. Personal Free usage stays separate.
+- The plan code identifies a team workspace. It does not determine Standard or Premium. Personal `prolite` stays personal. Windows reconnect, billing and model details use the same distinction.
+
 ## [0.8.6] — 2026-12-06
 
 - With the Antigravity desktop app closed on Windows, automatic checks pause. Select ⟳ or run `qhud --agy-usage` to read the saved Google subscription through the official Antigravity CLI (1.5.22 or later).

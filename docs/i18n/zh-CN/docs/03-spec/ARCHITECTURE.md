@@ -9,8 +9,8 @@
 
 # 架构 — qhud
 
-> 状态：持续维护（已更新至 v0.8.6） · 日期：2026-12-06 · 负责人：chquandogong
-> 与 SPEC（必须做什么）及 DECISION_LOG（为何这样构建）配套。模块地图已更新至 v0.8.6；带日期验证保存在 TEST_PLAN。
+> 状态：持续维护（已更新至 v0.8.7） · 日期：2026-12-25 · 负责人：chquandogong
+> 与 SPEC（必须做什么）及 DECISION_LOG（为何这样构建）配套。模块地图已更新至 v0.8.7；带日期验证保存在 TEST_PLAN。
 
 <!-- qhud:anchor -->
 <a id="1-what-qhud-is-structurally"></a>
@@ -174,6 +174,8 @@ reset_unix, of_tokens}`；`origin` 为 `pane`、`cache` 或 `fetched`，前端�
 <a id="10-merge-rules"></a>
 
 ## 10. 合并规则
+
+当 Codex 返回 `self_serve_business_prolite` 时，qhud 将团队连接与相应的用量行关联。此前，已保存的 Premium 席位可能在用量行和连接状态行中各显示一次。只有邮箱和工作区 ID 均匹配时才显示保存的席位。
 
 同一事实可能从最多三个来源、以不同新旧程度抵达 qhud，这些规则确保小组件不会把旧值当作当前值。
 

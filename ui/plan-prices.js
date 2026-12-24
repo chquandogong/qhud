@@ -120,7 +120,7 @@
       const plan = norm(facts.planType);
       if (Object.hasOwn(CODEX_PERSONAL, plan)) return monthlyOnly(CODEX_PERSONAL[plan], "OpenAI Help Center");
       const seat = facts.seatAnnotation?.seat_type;
-      if (plan === "team" || plan === "business" || (!plan && Object.hasOwn(TEAM_SEATS, seat))) {
+      if (["team", "business", "self_serve_business_prolite"].includes(plan) || (!plan && Object.hasOwn(TEAM_SEATS, seat))) {
         return teamPlan("OpenAI Help Center · ChatGPT Business", seat);
       }
       return unknown(plan === "enterprise" ? t.missingSeat : t.missing);

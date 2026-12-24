@@ -6,7 +6,7 @@
 
 # SPEC — qhud
 
-> Status: living (updated through v0.8.6) · Date: 2026-12-06 · Owner:
+> Status: living (updated through v0.8.7) · Date: 2026-12-25 · Owner:
 > chquandogong
 > What qhud must do. ARCHITECTURE says how it is built, DECISION_LOG says why.
 > Existing requirement numbers remain stable; later releases append new rows.
@@ -37,6 +37,8 @@ is the mapping every other document should follow.
 | `gemini`      | GEMINI         | Gemini      | A sibling provider string **and** a pool name inside an agy reading — `gemini-*` buckets take agy's primary gauges, other pools become scoped chips |
 
 ## Functional requirements
+
+Codex Business now shows one row for a connected team workspace. Personal Free usage stays separate.
 
 ### The widget as an object on the desktop
 

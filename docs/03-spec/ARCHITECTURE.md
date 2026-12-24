@@ -6,10 +6,10 @@
 
 # ARCHITECTURE — qhud
 
-> Status: living (updated through v0.8.6) · Date: 2026-12-06 · Owner:
+> Status: living (updated through v0.8.7) · Date: 2026-12-25 · Owner:
 > chquandogong
 > Companion to SPEC (what it must do) and DECISION_LOG (why it is built this
-> way). The module map is updated through v0.8.6; dated verification stays in
+> way). The module map is updated through v0.8.7; dated verification stays in
 > TEST_PLAN.
 
 ## 1. What qhud is, structurally
@@ -271,6 +271,8 @@ runbook answers "do you doubt a number?" with that command rather than with a
 screenshot.
 
 ## 10. Merge rules
+
+When Codex reports `self_serve_business_prolite`, qhud now matches the team connection to its usage row. Previously a saved Premium seat could appear twice, once with usage and once as a connection status. The saved seat still requires the same email and workspace ID.
 
 These rules exist because the same fact reaches qhud from up to three places
 at different ages, and the widget must never present the stale one as current.

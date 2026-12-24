@@ -53,7 +53,7 @@ fn claude_scope(org_type: Option<&str>) -> Option<&'static str> {
 fn codex_scope(plan: Option<&str>) -> Option<&'static str> {
     match plan? {
         "free" | "go" | "plus" | "prolite" | "pro" | "promax" => Some("personal"),
-        "team" | "business" | "enterprise" => Some("team"),
+        "team" | "business" | "self_serve_business_prolite" | "enterprise" => Some("team"),
         _ => None,
     }
 }
@@ -522,6 +522,31 @@ mod tests {
         assert!(different.has_row);
         assert_eq!(different.account_id.as_deref(), Some("team-2"));
         assert!(different.seat_annotation.is_none());
+    }
+
+    #[test]
+    fn business_prolite_binds_team_profile_without_duplicating_the_seat() {
+        let mut profile = annotated_profile();
+        profile.seat_annotation.as_mut().unwrap().seat_type = "premium".into();
+        let rows = [
+            workspace(Some("person@example.com"), "free", "personal"),
+            workspace(
+                Some("person@example.com"),
+                "self_serve_business_prolite",
+                "team-1",
+            ),
+        ];
+        let status = status_from_metadata(
+            &profile,
+            10,
+            Some(identity("unused", "unused")),
+            auth(20),
+            &[],
+            &rows,
+        );
+        assert!(status.has_row);
+        assert_eq!(status.account_id.as_deref(), Some("team-1"));
+        assert_eq!(status.seat_annotation.unwrap().seat_type, "premium");
     }
 
     #[test]

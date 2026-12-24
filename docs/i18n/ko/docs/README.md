@@ -12,7 +12,7 @@
 
 qhud의 전체 문서를 최초 설치부터 아키텍처, 결정, 릴리스 이력까지 세 언어 모두로 제공합니다.
 
-v0.8.6에서는 Windows에서 Antigravity 앱을 닫아도 ⟳를 눌러 한도를 확인할 수 있습니다. 수동 조회값과 확인 시각을 한 번 표시하며, 이전에 이메일을 확인한 계정의 사용량은 기록을 펼쳐 볼 수 있습니다. [v0.8.6 릴리스 노트](05-ops/releases/v0.8.6.md)
+Codex Business 팀 워크스페이스의 사용량과 연결 상태를 한 줄로 표시합니다. 개인 Free 사용량은 별도로 유지합니다. [v0.8.7 릴리스 노트](05-ops/releases/v0.8.7.md)
 
 <!-- qhud:anchor -->
 <a id="start-using-qhud"></a>
@@ -75,6 +75,7 @@ v0.8.6에서는 Windows에서 Antigravity 앱을 닫아도 ⟳를 눌러 한도�
 | [v0.8.3 릴리스 노트](05-ops/releases/v0.8.3.md) | 월 기준 단일 가격, 결제 주기 표기, Google AI Pro 한국 정가. |
 | [v0.8.4 릴리스 노트](05-ops/releases/v0.8.4.md) | Windows에서 선택한 계정·작업공간으로 다시 로그인하는 방법과 Claude 초기화권 확인 기록. |
 | [v0.8.6 릴리스 노트](05-ops/releases/v0.8.6.md) | Windows에서 Antigravity 앱을 닫은 뒤 수동 조회하며, 최신 사용량과 이전 계정 확인 기록을 구분해 표시합니다. |
+| [v0.8.7 릴리스 노트](05-ops/releases/v0.8.7.md) | Codex Business 팀 워크스페이스의 사용량과 연결 상태를 한 줄로 표시합니다. 개인 Free 사용량은 별도로 유지합니다. |
 | [v0.8.5 릴리스 노트](05-ops/releases/v0.8.5.md) | 5분 자동 갱신, 계정별 마지막 성공 시각, 공급자 CLI를 통한 인증 갱신. |
 
 <!-- qhud:anchor -->
