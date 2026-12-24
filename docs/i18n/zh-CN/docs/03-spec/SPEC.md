@@ -9,7 +9,7 @@
 
 # 规格 — qhud
 
-> 状态：持续维护（已更新至 v0.8.6） · 日期：2026-12-06 · 负责人：chquandogong
+> 状态：持续维护（已更新至 v0.8.7） · 日期：2026-12-25 · 负责人：chquandogong
 > qhud 必须做什么。ARCHITECTURE 说明如何构建，DECISION_LOG 说明原因。现有需求编号保持稳定，后续版本追加新行。
 
 <!-- qhud:anchor -->
@@ -39,6 +39,8 @@
 <a id="functional-requirements"></a>
 
 ## 功能需求
+
+Codex Business 团队工作区的用量和连接状态现在合并为一行。个人 Free 用量仍单独显示。
 
 <!-- qhud:anchor -->
 <a id="the-widget-as-an-object-on-the-desktop"></a>

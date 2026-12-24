@@ -83,15 +83,15 @@ Example data is available only with `--demo`.
 
 ## Install
 
-**Current release: [v0.8.6](https://github.com/chquandogong/qhud/releases/tag/v0.8.6).**
+**Current release: [v0.8.7](https://github.com/chquandogong/qhud/releases/tag/v0.8.7).**
 Both platform build/test jobs gate publication. Each archive has a SHA-256 file.
 
 | Download | Verify |
 | --- | --- |
-| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-windows-x86_64.zip.sha256) |
-| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.6/qhud-v0.8.6-linux-x86_64.tar.gz.sha256) |
+| [Windows x64 ZIP](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-windows-x86_64.zip) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-windows-x86_64.zip.sha256) |
+| [Linux x86_64 tarball](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-linux-x86_64.tar.gz) | [SHA-256](https://github.com/chquandogong/qhud/releases/download/v0.8.7/qhud-v0.8.7-linux-x86_64.tar.gz.sha256) |
 
-In v0.8.6, select ⟳ to check Antigravity quota after closing its Windows app. The widget shows one manual reading with its own confirmation time. Expand the history to see earlier readings with verified emails. [v0.8.6 release notes](docs/05-ops/releases/v0.8.6.md)
+Codex Business now shows one row for a connected team workspace. Personal Free usage stays separate. [v0.8.7 release notes](docs/05-ops/releases/v0.8.7.md)
 
 Archives published by the current release workflow also carry GitHub build
 provenance. With GitHub CLI, substitute the path of the archive you downloaded;
@@ -117,9 +117,9 @@ for prerequisites, source builds, and configuration.
 After downloading the archive and its SHA-256 file into the same directory:
 
 ```sh
-sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.7-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.7-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.7-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 

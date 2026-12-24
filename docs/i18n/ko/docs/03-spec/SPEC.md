@@ -9,7 +9,7 @@
 
 # 사양 — qhud
 
-> 상태: 지속 갱신(v0.8.6까지 반영) · 날짜: 2026-12-06 · 담당: chquandogong
+> 상태: 지속 갱신(v0.8.7까지 반영) · 날짜: 2026-12-25 · 담당: chquandogong
 > qhud가 해야 하는 일을 정의합니다. ARCHITECTURE는 구현 방식을, DECISION_LOG는 이유를 설명합니다. 기존 요구 사항 번호는 유지하며 이후 릴리스는 새 행을 추가합니다.
 
 <!-- qhud:anchor -->
@@ -39,6 +39,8 @@
 <a id="functional-requirements"></a>
 
 ## 기능 요구 사항
+
+Codex Business 팀 워크스페이스의 사용량과 연결 상태를 한 줄로 표시합니다. 개인 Free 사용량은 별도로 유지합니다.
 
 <!-- qhud:anchor -->
 <a id="the-widget-as-an-object-on-the-desktop"></a>

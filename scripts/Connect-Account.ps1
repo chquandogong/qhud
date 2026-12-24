@@ -241,7 +241,7 @@ function Get-ProfileState {
 function Get-CodexScope {
     param($Plan)
     if ($Plan -in @('free', 'go', 'plus', 'prolite', 'pro', 'promax')) { return 'personal' }
-    if ($Plan -in @('team', 'business', 'enterprise')) { return 'team' }
+    if ($Plan -in @('team', 'business', 'self_serve_business_prolite', 'enterprise')) { return 'team' }
     return $null
 }
 

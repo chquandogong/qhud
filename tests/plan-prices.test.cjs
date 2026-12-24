@@ -44,7 +44,7 @@ test("Free prices never carry a billing cycle, including previously observed Cla
 test("verified Codex and native Claude seat prices select the exact workspace billing cycle", () => {
   for (const [type, monthly, annual] of [["standard", 25, 20], ["premium", 125, 100]]) {
     for (const facts of [
-      ...["team", "business", undefined].map(planType => ({ provider: "codex", planType, seatAnnotation: { seat_type: type } })),
+      ...["team", "business", "self_serve_business_prolite", undefined].map(planType => ({ provider: "codex", planType, seatAnnotation: { seat_type: type } })),
       { provider: "claude", orgType: "claude_team", seatType: type, tiers: [{ kind: "user", tier: "default_claude_max_5x" }] },
     ]) {
       for (const billingCycle of [undefined, "unknown", "month", "y", "ANNUAL", {}]) {

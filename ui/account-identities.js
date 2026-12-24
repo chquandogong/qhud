@@ -148,7 +148,7 @@
       case "codex":
         workspace = text(account.account_id);
         plan = text(facts.planType).toLowerCase();
-        if (plan === "team" || (!plan && facts.seatAnnotation)) plan = "business";
+        if (["team", "self_serve_business_prolite"].includes(plan) || (!plan && facts.seatAnnotation)) plan = "business";
         break;
       case "claude":
         workspace = text(account.org_id);
@@ -206,7 +206,7 @@
       if (["team", "enterprise"].includes(org)) return "team";
     } else if (provider === "codex") {
       if (["free", "go", "plus", "prolite", "pro", "promax"].includes(plan)) return "personal";
-      if (["team", "business", "enterprise"].includes(plan)) return "team";
+      if (["team", "business", "self_serve_business_prolite", "enterprise"].includes(plan)) return "team";
     }
     return "";
   }

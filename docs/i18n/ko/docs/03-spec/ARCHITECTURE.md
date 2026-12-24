@@ -9,8 +9,8 @@
 
 # 아키텍처 — qhud
 
-> 상태: 지속 갱신(v0.8.6까지 반영) · 날짜: 2026-12-06 · 담당: chquandogong
-> SPEC(해야 하는 일) 및 DECISION_LOG(이렇게 구현한 이유)의 동반 문서입니다. 모듈 지도는 v0.8.6까지 반영하며 날짜별 검증은 TEST_PLAN에 보존합니다.
+> 상태: 지속 갱신(v0.8.7까지 반영) · 날짜: 2026-12-25 · 담당: chquandogong
+> SPEC(해야 하는 일) 및 DECISION_LOG(이렇게 구현한 이유)의 동반 문서입니다. 모듈 지도는 v0.8.7까지 반영하며 날짜별 검증은 TEST_PLAN에 보존합니다.
 
 <!-- qhud:anchor -->
 <a id="1-what-qhud-is-structurally"></a>
@@ -171,6 +171,8 @@ system?      sampled_at_ms, interval_ms, cpu_count?, gpu?, current, history[]
 <a id="10-merge-rules"></a>
 
 ## 10. 병합 규칙
+
+Codex가 `self_serve_business_prolite`를 반환하면 팀 연결 정보를 해당 사용량 행에 연결합니다. 이전에는 저장된 Premium 좌석이 사용량 행과 연결 상태 행에 각각 표시될 수 있었습니다. 이메일과 워크스페이스 ID가 모두 일치해야 저장된 좌석을 표시합니다.
 
 같은 사실이 최대 세 출처에서 서로 다른 시각의 값으로 도착하며 위젯은 오래된 수치를 현재 값처럼 표시하면 안 되므로 이 규칙이 필요합니다.
 

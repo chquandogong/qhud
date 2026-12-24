@@ -107,7 +107,7 @@
       sourceName = "Anthropic";
     } else if (provider === "codex") {
       const type = planType || planName;
-      const business = ["team", "business"].includes(type) || (!type && ["standard", "premium"].includes(seatType));
+      const business = ["team", "business", "self_serve_business_prolite"].includes(type) || (!type && ["standard", "premium"].includes(seatType));
       if (!business && !["plus", "pro", "prolite", "promax", "pro 100", "pro 200", "pro 500"].includes(type)) return null;
       lines = [t.codexBase, t.codexVersion];
       if (business) lines.push(t.codexBusiness);

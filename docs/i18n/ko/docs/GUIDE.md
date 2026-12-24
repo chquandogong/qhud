@@ -23,20 +23,20 @@ qhud 설치, 기존 CLI 계정 연결, 저장된 스냅샷과 현재 응답을 �
 | Windows x64 | ZIP을 풀고 추출된 디렉터리 안의 `qhud.exe`를 실행합니다. | Microsoft Edge WebView2 Runtime. [Windows 설정](05-ops/WINDOWS.md)을 참조하세요. |
 | Linux x86_64 | tarball을 풀고 버전 디렉터리 안의 바이너리를 설치합니다. | GTK/WebKitGTK. 기준 시스템은 Ubuntu 24.04입니다. [Linux 운영](05-ops/RUNBOOK.md)을 참조하세요. |
 
-Linux v0.8.6에서 두 파일을 모두 다운로드한 뒤 실행합니다.
+Linux v0.8.7에서 두 파일을 모두 다운로드한 뒤 실행합니다.
 
 ```sh
-sha256sum -c qhud-v0.8.6-linux-x86_64.tar.gz.sha256
-tar -xzf qhud-v0.8.6-linux-x86_64.tar.gz
-install -Dm755 qhud-v0.8.6-linux-x86_64/qhud "$HOME/.local/bin/qhud"
+sha256sum -c qhud-v0.8.7-linux-x86_64.tar.gz.sha256
+tar -xzf qhud-v0.8.7-linux-x86_64.tar.gz
+install -Dm755 qhud-v0.8.7-linux-x86_64/qhud "$HOME/.local/bin/qhud"
 "$HOME/.local/bin/qhud"
 ```
 
 Windows 다운로드는 표시된 해시를 `.sha256` 파일과 비교합니다.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\qhud-v0.8.6-windows-x86_64.zip
-Get-Content .\qhud-v0.8.6-windows-x86_64.zip.sha256
+Get-FileHash -Algorithm SHA256 .\qhud-v0.8.7-windows-x86_64.zip
+Get-Content .\qhud-v0.8.7-windows-x86_64.zip.sha256
 ```
 
 현재 release workflow로 게시한 아카이브에는 GitHub 빌드 출처 증명도 있습니다. GitHub CLI를 설치하고 실제 다운로드한 파일명으로 바꿔 `.sha256` 제공 파일이 아닌 아카이브 자체를 검증합니다.
@@ -268,6 +268,8 @@ Codex 플랜 배지에서 qhud는 검토한 전송 값 세 개에 현재 업스�
 <a id="more-than-one-account"></a>
 
 ## 여러 계정
+
+Codex Business 팀 워크스페이스의 사용량과 연결 상태를 한 줄로 표시합니다. 개인 Free 사용량은 별도로 유지합니다. Codex가 `self_serve_business_prolite`를 반환하면 팀 연결 정보를 해당 사용량 행에 연결합니다. 이전에는 저장된 Premium 좌석이 사용량 행과 연결 상태 행에 각각 표시될 수 있었습니다. 이메일과 워크스페이스 ID가 모두 일치해야 저장된 좌석을 표시합니다.
 
 추가 계정마다 공급자 디렉터리를 별도로 두고 로그인 상태를 유지한 뒤 `claude_config_dirs` 또는 `codex_homes`로 해당 디렉터리를 등록합니다.
 

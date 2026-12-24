@@ -70,6 +70,8 @@ sibling checkout.
 
 ## Unit coverage
 
+Check one login with a Free workspace and a `self_serve_business_prolite` workspace. Expect one team usage row, no duplicate status row and separate Free usage. A different workspace ID must not inherit the Premium seat.
+
 - `view.rs`: percent clamping/rounding, byte humanization, `~` folding,
   label truncation. (Full `PaneReport` construction is upstream-private;
   mapping is covered by the live checklist below.)
